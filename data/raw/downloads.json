@@ -1,0 +1,20 @@
+[
+  {
+    "file": "AmesHousing.txt",
+    "url": "https://jse.amstat.org/v19n3/decock/AmesHousing.txt",
+    "bytes": 960807,
+    "sha256": "6cfe6cb525ba437de428653a1040e2aed7d696640bf75203786a6d7a0e67cfcc"
+  },
+  {
+    "file": "AmesDocumentation.txt",
+    "url": "https://jse.amstat.org/v19n3/decock/DataDocumentation.txt",
+    "bytes": 19653,
+    "sha256": "93d741d17422cca39584c6f03fd3f45194501101790bd8241e33d21c991e3eed"
+  },
+  {
+    "file": "adult.zip",
+    "url": "https://archive.ics.uci.edu/static/public/2/adult.zip",
+    "bytes": 620237,
+    "sha256": "7537312dd56c2b98035880805ce99e68183a30ee468aa5329d6df0fbb3cc21bb"
+  }
+]
