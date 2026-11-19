@@ -74,7 +74,7 @@ def main():
         office=shutil.which('libreoffice') or shutil.which('soffice')
         if office:
             profile=(ROOT/'.cache'/'lo-final-v2').resolve().as_uri()
-            for name in ['期末專題報告.docx','期末專題簡報.pptx']:
+            for name in ['期末專題報告.docx','期末專題簡報.pptx','期末專題簡報_上台版.pptx']:
                 run(office,'-env:UserInstallation='+profile,'--headless','--convert-to','pdf','--outdir',ROOT/'deliverables',ROOT/'deliverables'/name)
         else:print('LibreOffice unavailable; required DOCX/PPTX are complete, PDF skipped.')
     run(sys.executable,'src/verify.py');package()

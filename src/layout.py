@@ -145,8 +145,8 @@ class Deck:
                         from lxml import etree
                         ea=etree.SubElement(run._r.get_or_add_rPr(),'{http://schemas.openxmlformats.org/drawingml/2006/main}ea');ea.set('typeface',FONT)
         return shape
-    def save(self):
-        self.prs.save(DEL/'期末專題簡報.pptx')
-        text=['# 機器學習雙主題實作｜逐頁講稿','建議時間：20–25 分鐘。圖中指標來自 outputs/results.json。\n']
+    def save(self,name='期末專題簡報.pptx',notes_name='簡報講稿.md',heading='機器學習雙主題實作｜逐頁講稿',timing='建議時間：20–25 分鐘。圖中指標來自 outputs/results.json。'):
+        self.prs.save(DEL/name)
+        text=[f'# {heading}',timing+'\n']
         for i,title,note in self.notes:text.append(f'## {i:02d}｜{title}\n\n{note}\n')
-        (DEL/'簡報講稿.md').write_text('\n'.join(text),encoding='utf-8')
+        (DEL/notes_name).write_text('\n'.join(text),encoding='utf-8')

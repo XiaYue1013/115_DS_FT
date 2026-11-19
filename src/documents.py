@@ -303,8 +303,58 @@ def slides(r):
     return len(p.prs.slides)
 
 
+def stage(r):
+    """Condensed 8-minute stage deck: one message per slide, large type, short spoken notes."""
+    a=r['ames'];b=r['adult'];qa=a['audit'];qb=b['audit'];wa=winner(a);cl=b['clustering'];p=Deck()
+    abl={z['strategy']:z for z in a['cleaning_ablation']}
+    def big(s,x,y,w,num,label,accent=TEAL,h=2.1):
+        p.rect(s,x,y,w,h,WHITE,radius=True);p.text(s,x+.25,y+.25,w-.5,.9,num,46,accent,True);p.text(s,x+.25,y+1.3,w-.5,.7,label,17,GRAY)
+    def figure(title,section,name,note,foot):
+        s=p.slide(title,section,note);p.pic(s,name,.85,1.8,11.65,3.95);p.text(s,1,5.9,11.3,.9,foot,19,TEAL,True);return s
+    s=p.slide('從原始髒資料到可驗證的模型','cover','各位好，我的專題用兩份真實的髒資料，Ames 房價和 Adult 收入。重點不只是模型準不準，而是資料裡的問題怎麼辨認、怎麼處理，以及處理有沒有真的幫助。約八分鐘。（約 20 秒）',True)
+    p.text(s,.95,.95,11.5,.45,'DIRTY DATA  /  MACHINE LEARNING FINAL PROJECT',15,'7FD3C8',True)
+    p.text(s,.95,2,11.7,1.7,'從原始髒資料\n到可驗證的模型',46,WHITE,True)
+    p.text(s,1,4.25,11,1.1,'Ames 房價迴歸 × Adult 收入分類',26,'C8D8E2')
+    p.rect(s,1,5.9,10.8,.6,TEAL,radius=True);p.text(s,1.2,6.03,10.3,.3,'8 MIN TALK  /  真實清理・策略消融・獨立測試',16,WHITE,True)
+
+    s=p.slide('兩份真實資料，兩種髒法','01 / data','兩份資料都是公開的原始檔，沒有人為加雜訊。Ames 有一萬三千多個 NA 或空白，Adult 有六千多個問號，還有六十八萬多格多餘空白。這些問題的意義各不相同，所以不能一律叫缺值。（約 40 秒）')
+    big(s,.85,2.0,3.7,count(qa['raw_marker_cells']),'Ames：NA／空白標記\n2,930 筆房屋交易');big(s,4.82,2.0,3.7,count(qb['missing_cells']),'Adult：? 缺值\n48,842 筆收入資料');big(s,8.79,2.0,3.7,count(qb['trimmed_cells']),'Adult：首尾空白\n格式不一致')
+    p.text(s,1,4.7,11.3,1.5,'全部來自原始檔，沒有注入雜訊。\n先辨認「這是什麼問題」，再決定怎麼處理。',24,INK,True)
+
+    figure('NA 不等於「遺失」','02 / ames missingness','ames_missing_target','這是 Ames 的第一個發現。圖左藍色是原始的 NA，橘色是規則處理後真正還要補的。泳池、巷道、圍籬的 NA，其實是「沒有這項設施」。如果用眾數亂補，會把沒有泳池的房子補成有泳池。一萬三千多個標記裡，一萬三千二百七十六個其實是無設施。（約 60 秒）',f"{qa['raw_marker_cells']:,} 個標記中，{qa['documented_absence_cells']:,} 個其實是「沒有設施」，只剩 {qa['remaining_missing_cells']} 格真的待補。")
+
+    s=p.slide('規則先行，異常不猜','03 / semantic rules','做法是用資料字典加數量欄位交叉確認。地下室面積是零，品質的 NA 才改成沒有地下室。另一個例子：車庫建造年二二零七，但交易年是二零零七。我不猜它是二零零七，而是改成缺值，並把列號、原值、新值留下來可追查。（約 50 秒）')
+    p.table(s,.85,2.0,11.65,['看到的情況','交叉確認','處理'],[['地下室品質 = NA','地下室面積 = 0','No_Basement'],['車庫類型 = NA','車位 0 且面積 0','No_Garage'],['車庫建造年 = 2207','交易年 2007','改缺值，不猜答案']],col_widths=[4.0,3.9,3.75],row_h=.95,size=22)
+    p.text(s,1,5.9,11.3,.8,'每筆重大異動都留下列號、原值、新值與規則。',22,TEAL,True)
+
+    s=p.slide('先切分，再學補值','04 / validation','驗證設計是先切分再學參數。Ames 用時間切分：二零零六到零九年兩千五百八十九筆訓練，二零一零年三百四十一筆全部拿來測試。中位數、縮放、截尾界線都只從訓練資料估計，驗證月份一律晚於訓練月份，避免偷看未來。（約 45 秒）')
+    big(s,.85,2.0,5.6,count(qa['n_train']),'訓練：2006–2009 年交易',TEAL,2.2);big(s,6.88,2.0,5.6,count(qa['n_test']),'獨立測試：2010 年全部交易','E07A5F',2.2)
+    p.text(s,1,4.6,11.3,1.9,'中位數、縮放、截尾界線，只從訓練折估計。\n驗證月份一律晚於訓練月份，不偷看未來。',24,INK,True)
+
+    figure('清理有用嗎？固定模型來量化','05 / cleaning ablation','ames_cleaning_ablation','要證明清理有用，就固定同一個 Ridge 模型和同一批測試案例，只換清理策略。結果要誠實說：語意清理單獨在時間交叉驗證上沒有贏過通用補值；加上只用訓練資料估計的一到九十九百分位截尾後，驗證誤差和測試誤差都明顯下降。（約 60 秒）',f"截尾後 CV RMSE {abl['Generic imputation']['cv_rmse']:,.0f} → {abl['Semantic + clipping']['cv_rmse']:,.0f}；測試 {abl['Generic imputation']['test_rmse']:,.0f} → {abl['Semantic + clipping']['test_rmse']:,.0f} 美元。\n語意清理單獨在 CV 沒有勝出，照實呈現。")
+
+    s=p.slide('CV 冠軍，不等於測試冠軍','06 / held-out result','模型選擇只看訓練期間的交叉驗證，選到隨機森林，二零一零年測試誤差大約兩萬四千六百美元，比平均值基準下降六成七。但測試集上 Ridge 其實更低。我不在看到測試結果後改選模型，因為那就等於拿測試集調參。（約 55 秒）')
+    big(s,.85,2.0,3.7,f"{wa['test_rmse']:,.0f}",'Forest 測試 RMSE（美元）');big(s,4.82,2.0,3.7,f"{wa['test_r2']:.3f}",'Forest 測試 R²');big(s,8.79,2.0,3.7,f"−{a['test_rmse_improvement_pct']:.1f}%",'相對平均值基準的 RMSE')
+    p.text(s,1,4.7,11.3,1.7,f"測試集上 Ridge 更低（{abl['Semantic cleaning']['test_rmse']:,.0f}），但不事後改選。\n模型只依訓練 CV 決定；測試集只用來報告。",24,INK,True)
+
+    s=p.slide('Adult：先把標籤與缺值修對','07 / adult cleaning','換到 Adult。問號轉成真正的缺值，一共六千四百六十五格；官方測試標籤多了句點，一萬六千多個要去掉才能和訓練對齊。另外移除重複紀錄，並排除與訓練輸入完全相同的測試紀錄，共五十五筆，而且判斷時不用測試標籤。（約 50 秒）')
+    excl=qb['train_duplicate_rows']+qb['test_duplicate_rows']+qb['cross_split_overlap_removed']
+    big(s,.85,2.0,3.7,count(qb['missing_cells']),'? → 真正缺值');big(s,4.82,2.0,3.7,count(qb['test_labels_normalized']),'測試標籤去掉句點');big(s,8.79,2.0,3.7,str(excl),'重複／跨集合相同輸入而排除')
+    p.text(s,1,4.7,11.3,1.7,f"最終訓練 {count(qb['n_train'])}、測試 {count(qb['n_test'])}。\n合法的零值（如資本利得 0）不當成缺失。",24,INK,True)
+
+    s=p.slide('Accuracy 會騙人','08 / adult models','Adult 高收入只佔約四分之一，所以多數類別基準的 Accuracy 就有百分之七十六，卻一個高收入都抓不到，正類 F1 是零。因此我用 macro F1 選模型，選到 KNN。Logistic 的 Accuracy 稍高，但 KNN 在 macro F1 和正類 F1 較好。（約 50 秒）')
+    p.table(s,.85,2.0,11.65,['模型','CV Macro F1','Accuracy','Macro F1','正類 F1'],[[z['model'],f(z['cv_macro_f1']),f"{z['test_accuracy']:.2%}",f(z['test_macro_f1']),f(z['test_positive_f1'])] for z in b['metrics']],col_widths=[3.8,2.2,1.9,1.9,1.85],row_h=.85,size=22)
+    p.text(s,1,5.75,11.3,1.1,'多數類別基準 Accuracy 76%，卻完全抓不到高收入。\n依 CV 的 macro F1 選 KNN；選模指標在看測試前已固定。',22,TEAL,True)
+
+    s=p.slide('結論：清理要有證據，結果照實說','09 / conclusion','總結三點。第一，辨認問題比盲目補值重要，沒有設施、未知、合法零值要分開。第二，清理效果要用固定模型和固定測試樣本量化，不保證一定變好。第三，限制照實說：單一城市、歷史資料，分群也不等於收入類別。程式和原始資料都附上，一行指令可重現。謝謝，歡迎提問。（約 50 秒）')
+    p.bullets(s,1,2.0,11.4,[('辨認問題，而非全部叫缺值','沒有設施、未知、合法零值、異常年份分開處理。'),('清理效果要量化，不保證變好','固定模型與測試分母；語意清理單獨在 CV 並未勝出。'),('限制照實說','單一城市、歷史資料；分群 ARI 只有 %.2f，不等於收入類別。'%cl['test_ari'])],26,1.4)
+    p.rect(s,1,6.15,11.3,.6,INK,radius=True);p.text(s,1.25,6.27,10.8,.4,'重現：git clone → ./run_all.sh（原始資料已附，可離線重跑）',17,WHITE,True)
+    p.save('期末專題簡報_上台版.pptx','上台版講稿.md','機器學習雙主題實作｜8 分鐘上台講稿','建議時間：約 8 分鐘（各頁括號為建議秒數，合計約 7 分 40 秒），預留提問。完整版見 簡報講稿.md。')
+    return len(p.prs.slides)
+
+
 def main():
-    r=json.loads((ROOT/'outputs'/'results.json').read_text());report(r);n=slides(r)
+    r=json.loads((ROOT/'outputs'/'results.json').read_text());report(r);n=slides(r);stage(r)
     meta={'report_sections':22,'expected_report_pages':23,'slides':n,'figures':15}
     (DEL/'document_manifest.json').write_text(json.dumps(meta,indent=2))
     print(f'Generated dirty-data report, {n} slides, Markdown report and speaker notes.')
