@@ -68,6 +68,7 @@ def main():
     parser.add_argument('--documents-only',action='store_true');parser.add_argument('--skip-pdf',action='store_true')
     args=parser.parse_args()
     if not args.documents_only:run(sys.executable,'src/analysis.py')
+    (ROOT/'deliverables').mkdir(exist_ok=True)
     run(sys.executable,'src/documents.py');supplements()
     if not args.skip_pdf:
         office=shutil.which('libreoffice') or shutil.which('soffice')
