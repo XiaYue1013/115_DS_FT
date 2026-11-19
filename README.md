@@ -9,13 +9,30 @@
 ```bash
 git clone https://github.com/XiaYue1013/115_DS_FT.git
 cd 115_DS_FT
+```
+
+### 一鍵執行
+
+clone 後直接執行，腳本會自動建立虛擬環境、安裝套件，並重現完整專題（分析、報告、驗證）：
+
+| 系統 | 指令 |
+|---|---|
+| macOS／Linux | `./run_all.sh` |
+| Windows PowerShell | `.\run_all.ps1` |
+| Windows cmd（或雙擊） | `run_all.bat` |
+
+完整執行約數分鐘。腳本後面的參數會傳給 `run_all.py`，例如 `./run_all.sh --skip-pdf`（見下方「一鍵重現」）。沒有 LibreOffice 時會自動跳過 PDF，其餘照常完成。每個作業系統都需各自建立虛擬環境；若 `.venv` 是別的系統建立的，腳本會改用 `.venv-unix`／`.venv-win`。
+
+### 手動安裝
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows PowerShell：.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python run_all.py
 ```
 
-repo 只保存原始碼與原始資料；`run_all.py` 會依序重新產生清理後資料、模型、圖表、Word／PPT／Excel／PDF 報告、驗證結果與完整繳交 ZIP。沒有 LibreOffice 時加 `--skip-pdf`（見下方「一鍵重現」）。
+repo 只保存原始碼與原始資料；`run_all.py` 會依序重新產生清理後資料、模型、圖表、Word／PPT／Excel／PDF 報告、驗證結果與完整繳交 ZIP。
 
 ## 執行後產生的文件
 
@@ -149,9 +166,9 @@ CSV 使用同一原始量測尺度，需包含該主題全部輸入欄；可加 
 ## 檔案結構
 
 ```text
-以下為執行後的完整樣貌；repo 內只有 run_all.py、requirements*.txt、README.md、src/ 與 data/raw/。
+以下為執行後的完整樣貌；repo 內只有 run_all.*、requirements*.txt、README.md、src/ 與 data/raw/。
 
-run_all.py                     分析、文件、清理 Excel、驗證與打包
+run_all.py / .sh / .ps1 / .bat                   分析、文件、清理 Excel、驗證與打包
 requirements.txt               相容版本範圍
 requirements-lock.txt          實際套件版本
 src/
