@@ -64,7 +64,7 @@ def load_laptop():
     for idx,v in data.gpu.items():
         c=canonical_gpu(v)
         if c!=v:
-            rule='gpu_escaped_unicode' if '<U+039C>' in v else ('gpu_mislabelled_gtx' if re.search(r'GTX? 9[234]0MX',v) else 'gpu_name_variant')
+            rule='gpu_escaped_unicode' if '<U+039C>' in v else ('gpu_mislabelled_gtx' if re.search(r'GTX? 9[234]0MX?\b',v) else 'gpu_name_variant')
             log(idx,'gpu',v,c,rule)
     for idx,v in data.opsys.items():
         if v=='Mac OS X':log(idx,'opsys',v,'macOS','os_label_merge')

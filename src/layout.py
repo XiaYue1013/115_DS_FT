@@ -79,7 +79,9 @@ class Report:
         self.md.append(f'![{caption}](../outputs/figures/{name}.png)\n')
     def save(self):
         self.doc.save(DEL/'期末專題報告.docx')
-        (DEL/'報告文字版.md').write_text('\n'.join(self.md),encoding='utf-8')
+        import re
+        text=re.sub(r'\|\n\n(?=\|)','|\n','\n'.join(self.md))
+        (DEL/'報告文字版.md').write_text(text,encoding='utf-8')
 
 class Deck:
     def __init__(self):
