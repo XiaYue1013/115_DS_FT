@@ -1,140 +1,178 @@
-"""Load original files, audit provenance and save reproducible cleaning decisions."""
+"""Load original files, log every substantive cleaning decision and fix a product-grouped split."""
 from __future__ import annotations
-import hashlib
 import json
+import re
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from preprocessing import ADULT_COLUMNS,AMES_NUMERIC,ADULT_NUMERIC,clean_features,normalize_strings,snake
+from sklearn.model_selection import GroupShuffleSplit
+from preprocessing import (LAPTOP_INPUTS,PHONE_INPUTS,CHIP_LINES,clean_features,clean_laptop,clean_phone,
+ feature_lists,fold_text,snake)
 
 ROOT=Path(__file__).resolve().parents[1]
-RAW=ROOT/'data'/'raw';TAB=ROOT/'outputs'/'tables'
+RAW=ROOT/'data'/'raw';TAB=ROOT/'outputs'/'tables';SEED=42
 
 
 def save_table(name,frame,index=False):frame.to_csv(TAB/(name+'.csv'),index=index,encoding='utf-8-sig')
 
 
-def signature(frame):return pd.util.hash_pandas_object(frame,index=False).astype(str)
+def product_key(company,name):
+    """Product line key: accents folded, case-insensitive, configuration in brackets removed."""
+    text=(fold_text(name) or '').lower()
+    text=re.sub(r'\s*\(.*$','',text).strip()
+    return f'{(fold_text(company) or "").lower()}|{text}'
 
 
-def load_ames():
-    frame=pd.read_csv(RAW/'AmesHousing.txt',sep='\t',dtype=str,keep_default_na=False)
-    original_columns=frame.columns.tolist();frame.columns=[snake(c) for c in frame.columns]
-    frame.index=pd.Index(frame['order'].astype(int),name='row_id')
-    x=frame.drop(columns=['order','pid','saleprice']);y=frame.saleprice.astype(float)
-    clean=clean_features(x,'ames')
-    raw_missing=x.isin(['','?','NA'])
-    physical=clean.apply(lambda s:s.astype(str).str.startswith('No_'))
-    before=raw_missing.sum();after=clean.isna().sum()
-    missing=pd.DataFrame({'feature':x.columns,'raw_marker_cells':before.values,
-        'documented_absence_cells':(physical&raw_missing).sum().values,'remaining_missing':after.values,
-        'raw_marker_pct':100*before.to_numpy()/len(x)})
-    save_table('ames_missingness',missing.sort_values('raw_marker_cells',ascending=False))
-    logs=[]
-    for col in x:
-        mask=raw_missing[col]
-        for idx in x.index[mask]:
-            val=clean.loc[idx,col]
-            logs.append({'row_id':idx,'column':col,'before':x.loc[idx,col],
-                'after':'<MISSING>' if pd.isna(val) else val,
-                'rule':'documented_absence' if str(val).startswith('No_') else 'unknown_to_missing'})
-    for col in ['year_built','year_remod_add','garage_yr_blt']:
-        numbers=pd.to_numeric(x[col],errors='coerce')
-        invalid=numbers.notna()&clean[col].isna()
-        for idx in x.index[invalid]:logs.append({'row_id':idx,'column':col,'before':x.loc[idx,col],
-            'after':'<MISSING>','rule':'year_outside_1800_to_sale_year_plus_one'})
-    save_table('ames_cleaning_events',pd.DataFrame(logs))
-    train=x.index[x.yr_sold.astype(int)<2010];test=x.index[x.yr_sold.astype(int)==2010]
-    split=pd.Series('train',index=x.index);split.loc[test]='test'
-    pd.DataFrame({'row_id':x.index,'pid':frame.pid,'split':split,'sale_month':x.yr_sold+'-'+x.mo_sold.str.zfill(2)}).to_csv(ROOT/'data'/'ames_split.csv',index=False)
-    x.assign(target=y).to_csv(ROOT/'data'/'ames.csv',index_label='row_id')
-    clean.assign(target=y).to_csv(ROOT/'data'/'cleaned'/'ames.csv',index_label='row_id')
-    fields=pd.DataFrame({'source_column':[c for c in original_columns if snake(c) in x.columns],
-        'feature':x.columns,'type':['numeric' if c in AMES_NUMERIC else 'categorical' for c in x.columns]})
-    fields.to_csv(ROOT/'data'/'ames_dictionary.csv',index=False,encoding='utf-8-sig')
-    # Sample abnormal values are recorded, not silently guessed to be year 2007.
-    anomalies=[e for e in logs if e['rule'].startswith('year_')]
-    audit={'raw_rows':len(x),'raw_columns':len(frame.columns),'input_features':len(x.columns),
-        'numeric_features':len(AMES_NUMERIC),'categorical_features':len(x.columns)-len(AMES_NUMERIC),
-        'raw_marker_cells':int(raw_missing.sum().sum()),'raw_blank_cells':int(x.eq('').sum().sum()),
-        'raw_na_tokens':int(x.eq('NA').sum().sum()),'documented_absence_cells':int((physical&raw_missing).sum().sum()),
-        'remaining_missing_cells':int(clean.isna().sum().sum()),'rows_with_remaining_missing':int(clean.isna().any(axis=1).sum()),
-        'invalid_year_cells':len(anomalies),'invalid_year_examples':anomalies,
-        'missing_target_rows':int(y.isna().sum()),'duplicate_rows':int(frame.duplicated().sum()),
-        'duplicate_pid':int(frame.pid.duplicated().sum()),'removed_rows':0,
-        'n_train':len(train),'n_test':len(test),'split_policy':'2006–2009 train; 2010 held-out test',
-        'zero_target_or_negative':int((y<=0).sum())}
-    return x,y,train,test,audit
+def grouped_split(groups):
+    tr,te=next(GroupShuffleSplit(n_splits=1,test_size=.2,random_state=SEED).split(groups,groups=groups))
+    split=pd.Series('train',index=groups.index);split.iloc[te]='test'
+    return split
 
 
-def load_adult():
-    parts=[];stats=[];label_logs=[]
-    for source,filename in [('train','adult.data'),('test','adult.test')]:
-        f=pd.read_csv(RAW/filename,names=ADULT_COLUMNS,comment='|',dtype=str,keep_default_na=False)
-        f.index=pd.Index(np.arange(1,len(f)+1)+(0 if source=='train' else 32561),name='row_id')
-        for col in f:
-            stats.append({'source':source,'column':col,'trimmed_cells':int(f[col].ne(f[col].str.strip()).sum())})
-        f=normalize_strings(f)
-        changed=f.income.str.endswith('.')
-        for idx in f.index[changed]:label_logs.append({'row_id':idx,'column':'income','before':f.loc[idx,'income'],
-            'after':f.loc[idx,'income'].rstrip('.'),'rule':'strip_test_label_period'})
-        f.income=f.income.str.rstrip('.')
-        f['source']=source;parts.append(f)
-    combined=pd.concat(parts);features=[c for c in ADULT_COLUMNS if c!='income']
-    x=combined[features];clean=clean_features(x,'adult')
-    mapping={'<=50K':0,'>50K':1}
-    if not combined.income.isin(mapping).all():raise ValueError('Unexpected income label')
-    y=combined.income.map(mapping).astype(int)
-    # Exact full-record duplicates may be redundant observations, not proof of the same person.
-    fullsig=signature(combined[features+['income']])
-    duplicate=combined.groupby('source',sort=False).apply(lambda g:g[features+['income']].duplicated(),include_groups=False)
-    duplicate=duplicate.droplevel(0).reindex(combined.index).astype(bool)
-    train=combined.index[combined.source.eq('train')&~duplicate]
-    candidate=combined.index[combined.source.eq('test')&~duplicate]
-    xsig=signature(x)
-    overlap=xsig.loc[candidate].isin(set(xsig.loc[train]))
-    test=candidate[~overlap]
-    split=pd.Series('excluded',index=combined.index)
-    reason=pd.Series('',index=combined.index)
-    reason.loc[duplicate]='exact_duplicate_within_source'
-    reason.loc[candidate[overlap]]='feature_match_to_training_record'
-    split.loc[train]='train';split.loc[test]='test'
-    pd.DataFrame({'row_id':x.index,'official_source':combined.source,'split':split,'reason':reason,'feature_hash':xsig}).to_csv(ROOT/'data'/'adult_split.csv',index=False)
-    x.assign(target=y).to_csv(ROOT/'data'/'adult.csv',index_label='row_id')
-    clean.assign(target=y).to_csv(ROOT/'data'/'cleaned'/'adult.csv',index_label='row_id')
-    events=list(label_logs)
-    for col in features:
-        for idx in x.index[x[col].eq('?')]:events.append({'row_id':idx,'column':col,'before':'?',
-            'after':'<MISSING>','rule':'question_mark_to_missing'})
-    for idx in combined.index[split.eq('excluded')]:events.append({'row_id':idx,'column':'<ROW>',
-        'before':combined.loc[idx,'source'],'after':'excluded','rule':reason.loc[idx]})
-    save_table('adult_cleaning_events',pd.DataFrame(events));save_table('adult_whitespace_audit',pd.DataFrame(stats))
-    missing=pd.DataFrame({'feature':features,'missing_all':clean.isna().sum().values,
-        'missing_train':clean.loc[train].isna().sum().values,'missing_test':clean.loc[test].isna().sum().values})
-    save_table('adult_missingness',missing)
-    pd.DataFrame({'feature':features,'type':['numeric' if c in ADULT_NUMERIC else 'categorical' for c in features]}).to_csv(ROOT/'data'/'adult_dictionary.csv',index=False)
-    conflicts=combined.assign(feature_hash=xsig).groupby('feature_hash').income.nunique()
-    audit={'raw_rows':len(combined),'official_train_rows':32561,'official_test_rows':16281,'input_features':len(features),
-        'numeric_features':len(ADULT_NUMERIC),'categorical_features':len(features)-len(ADULT_NUMERIC),
-        'trimmed_cells':sum(row['trimmed_cells'] for row in stats),'test_labels_normalized':len(label_logs),
-        'missing_cells':int(clean.isna().sum().sum()),'missing_by_feature':clean.isna().sum()[clean.isna().any()].to_dict(),
-        'train_duplicate_rows':int(duplicate.loc[combined.source.eq('train')].sum()),
-        'test_duplicate_rows':int(duplicate.loc[combined.source.eq('test')].sum()),
-        'cross_split_overlap_removed':int(overlap.sum()),'removed_rows':int(split.eq('excluded').sum()),
-        'n_train':len(train),'n_test':len(test),'train_complete_case_rows':int(clean.loc[train].notna().all(axis=1).sum()),
-        'test_rows_with_missing':int(clean.loc[test].isna().any(axis=1).sum()),
-        'conflicting_feature_profiles_all':int((conflicts>1).sum()),
-        'positive_rate_train':float(y.loc[train].mean()),'positive_rate_test':float(y.loc[test].mean()),
-        'split_policy':'Official train/test retained; remove exact within-source repeats and test feature matches to train.'}
-    return x,y,train,test,audit
+def canonical_cpu(v):
+    t=fold_text(v)
+    t=re.sub(r'Core M M(\d)',r'Core M m\1',t);t=t.replace('Atom X5','Atom x5')
+    t=re.sub(r'(A\d+)-Series A\d+-',r'\1-Series ',t)
+    return t
+
+
+def canonical_gpu(v):
+    t=fold_text(v);t=re.sub(r'GTX(\d)',r'GTX \1',t);t=re.sub(r'(GTX|GT) (9[234]0MX?)',r'\2',t)
+    return t
+
+
+def load_laptop():
+    raw=pd.read_csv(RAW/'laptop_price.csv',dtype=str,keep_default_na=False,encoding='utf-8')
+    original_columns=raw.columns.tolist();raw.columns=[snake(c) for c in raw.columns]
+    raw.index=pd.Index(raw.laptop_id.astype(int),name='row_id')
+    y_all=raw.price_euros.astype(float)
+    events=[]
+    def log(idx,col,before,after,rule):events.append({'row_id':int(idx),'column':col,'before':before,'after':after,'rule':rule})
+    # 1) Scraped repeats: every field except the ID identical (including price) -> keep the first listing.
+    dup=raw.drop(columns='laptop_id').duplicated(keep='first')
+    first={}
+    key=raw.drop(columns='laptop_id').astype(str).agg('|'.join,axis=1)
+    for idx in raw.index:
+        k=key.loc[idx]
+        if dup.loc[idx]:log(idx,'<ROW>',f'duplicate of row_id {first[k]}','removed','exact_duplicate_listing')
+        else:first.setdefault(k,idx)
+    data=raw.loc[~dup]
+    # 2) Name variants that the full policy merges; unit strings are summarised in parse_audit below.
+    for idx,v in data.cpu.items():
+        c=canonical_cpu(v)
+        if c!=v:log(idx,'cpu',v,c,'cpu_name_variant')
+    for idx,v in data.gpu.items():
+        c=canonical_gpu(v)
+        if c!=v:
+            rule='gpu_escaped_unicode' if '<U+039C>' in v else ('gpu_mislabelled_gtx' if re.search(r'GTX? 9[234]0MX',v) else 'gpu_name_variant')
+            log(idx,'gpu',v,c,rule)
+    for idx,v in data.opsys.items():
+        if v=='Mac OS X':log(idx,'opsys',v,'macOS','os_label_merge')
+    for idx,v in data['product'].items():
+        if fold_text(v)!=v:log(idx,'product',v,fold_text(v),'product_accent_variant')
+    x=data[LAPTOP_INPUTS];y=y_all.loc[data.index]
+    cleaned=clean_laptop(x)
+    parse=[]
+    for col,targets in [('ram',['ram_gb']),('weight',['weight_kg']),('memory',['ssd_gb','hdd_gb','flash_gb','hybrid_gb']),
+            ('screenresolution',['res_width','res_height','ips','touchscreen','ppi']),('cpu',['cpu_family','cpu_tier','cpu_ghz','cpu_high_power']),
+            ('gpu',['gpu_brand','gpu_class']),('opsys',['os_family'])]:
+        parse.append({'source_column':col,'raw_unique_strings':int(x[col].nunique()),'cells_parsed':int(cleaned[targets].notna().all(axis=1).sum()),
+            'parse_failures':int(cleaned[targets].isna().any(axis=1).sum()),'derived_features':', '.join(targets),
+            'parsed_unique_values':int(cleaned[targets].drop_duplicates().shape[0])})
+    save_table('laptop_parse_audit',pd.DataFrame(parse))
+    save_table('laptop_cleaning_events',pd.DataFrame(events))
+    groups=pd.Series([product_key(c,p) for c,p in zip(data.company,data['product'])],index=data.index,name='group')
+    split=grouped_split(groups)
+    tr=split.index[split.eq('train')];te=split.index[split.eq('test')]
+    status=pd.Series('removed_duplicate',index=raw.index);status.loc[data.index]=split
+    pd.DataFrame({'row_id':raw.index,'product':raw['product'],'group':[product_key(c,p) for c,p in zip(raw.company,raw['product'])],
+        'split':status}).to_csv(ROOT/'data'/'laptop_split.csv',index=False)
+    data[['product']+LAPTOP_INPUTS].assign(target=y).to_csv(ROOT/'data'/'laptop.csv',index_label='row_id')
+    clean_features(x,'laptop').assign(product=data['product'],target=y).to_csv(ROOT/'data'/'cleaned'/'laptop.csv',index_label='row_id')
+    num,cat=feature_lists('laptop')
+    names=dict(zip([snake(c) for c in original_columns],original_columns))
+    pd.DataFrame({'raw_column':[names[c] for c in LAPTOP_INPUTS],'model_input':LAPTOP_INPUTS}).to_csv(ROOT/'data'/'laptop_dictionary.csv',index=False,encoding='utf-8-sig')
+    ev=pd.DataFrame(events)
+    audit={'raw_rows':len(raw),'raw_columns':len(raw.columns),'input_columns':len(LAPTOP_INPUTS),
+        'numeric_features':len(num),'categorical_features':len(cat),'currency':'EUR',
+        'raw_missing_cells':int(raw.eq('').sum().sum()),'unit_string_cells':int(len(raw)*3),
+        'duplicate_rows_removed':int(dup.sum()),'rows_after_dedup':len(data),
+        'same_spec_different_price_rows':int(data.drop(columns=['laptop_id','price_euros']).duplicated().sum()),
+        'name_variant_events':int(ev.rule.isin(['cpu_name_variant','gpu_name_variant','gpu_escaped_unicode','gpu_mislabelled_gtx','os_label_merge','product_accent_variant']).sum()),
+        'event_counts':ev.rule.value_counts().to_dict(),
+        'parse_failures':int(sum(p['parse_failures'] for p in parse)),
+        'laptop_id_max':int(raw.index.max()),'laptop_id_gaps':int(raw.index.max()-len(raw)),
+        'product_groups':int(groups.nunique()),'n_train':len(tr),'n_test':len(te),
+        'train_groups':int(groups.loc[tr].nunique()),'test_groups':int(groups.loc[te].nunique()),
+        'price_min':float(y.min()),'price_median':float(y.median()),'price_max':float(y.max()),
+        'split_policy':'Exact duplicate listings removed; 80/20 GroupShuffleSplit by brand + product line (seed 42).'}
+    return x,y,groups,tr,te,audit,(data.company+' '+data['product'].map(fold_text)).rename('name')
+
+
+def load_phone():
+    raw=pd.read_csv(RAW/'smartphones.csv',dtype=str,keep_default_na=False,encoding='utf-8-sig')
+    raw.columns=[snake(c) for c in raw.columns]
+    raw.index=pd.Index(np.arange(1,len(raw)+1),name='row_id')
+    x=raw[PHONE_INPUTS];y=raw.price.astype(float)
+    cleaned,raw_fc=clean_phone(x);events=[]
+    def log(idx,col,before,after,rule):events.append({'row_id':int(idx),'column':col,'before':before,'after':after,'rule':rule})
+    for idx in raw.index:
+        fc=x.loc[idx,'fast_charging'].strip()
+        if fc=='':
+            if x.loc[idx,'fast_charging_available']=='0':log(idx,'fast_charging','','0','no_fast_charging_means_0W')
+            else:log(idx,'fast_charging','','<MISSING>','fast_charging_wattage_unknown')
+        h,w=x.loc[idx,'resolution_height'],x.loc[idx,'resolution_width']
+        if h and w and float(w)>float(h):log(idx,'resolution_height/width',f'{h}x{w}',f'{w}x{h}','portrait_resolution_swapped')
+        p=x.loc[idx,'processor_brand'].strip().lower()
+        if p=='':log(idx,'processor_brand','','<MISSING>','processor_unknown')
+        elif CHIP_LINES[p]!=p and p not in {'bionic','google','mediatek'}:log(idx,'processor_brand',p,CHIP_LINES[p],'chip_line_merge')
+        for col in ['os','num_cores','processor_speed','battery_capacity','primary_camera_front']:
+            if x.loc[idx,col].strip()=='':log(idx,col,'','<MISSING>','blank_to_missing')
+    save_table('phone_cleaning_events',pd.DataFrame(events))
+    generic=clean_features(x,'phone','generic');full=clean_features(x,'phone','full')
+    gnum,_=feature_lists('phone','generic');num,cat=feature_lists('phone','full')
+    missing=pd.DataFrame({'raw_column':PHONE_INPUTS,'raw_blank_cells':[int(x[c].str.strip().eq('').sum()) for c in PHONE_INPUTS]})
+    after=full.isna().sum();before=generic.isna().sum()
+    mapping={'fast_charging':'fast_charging_w','processor_brand':'chip_line','os':'os','num_cores':'num_cores','processor_speed':'processor_speed',
+        'battery_capacity':'battery_mah','primary_camera_front':'front_mp'}
+    missing['generic_missing']=[int(before.get({'processor_brand':'processor_raw','os':'os_raw'}.get(c,mapping.get(c,'')),0)) for c in PHONE_INPUTS]
+    missing['semantic_missing']=[int(after.get(mapping.get(c,''),0)) for c in PHONE_INPUTS]
+    save_table('phone_missingness',missing.sort_values('raw_blank_cells',ascending=False))
+    groups=pd.Series([product_key(b,m) for b,m in zip(raw.brand_name,raw.model)],index=raw.index,name='group')
+    split=grouped_split(groups);tr=split.index[split.eq('train')];te=split.index[split.eq('test')]
+    pd.DataFrame({'row_id':raw.index,'model':raw.model,'group':groups,'split':split}).to_csv(ROOT/'data'/'phone_split.csv',index=False)
+    raw[['model']+PHONE_INPUTS].assign(target=y).to_csv(ROOT/'data'/'phone.csv',index_label='row_id')
+    full.assign(model=raw.model,target=y).to_csv(ROOT/'data'/'cleaned'/'phone.csv',index_label='row_id')
+    pd.DataFrame({'model_input':PHONE_INPUTS}).to_csv(ROOT/'data'/'phone_dictionary.csv',index=False)
+    ev=pd.DataFrame(events)
+    audit={'raw_rows':len(raw),'raw_columns':len(raw.columns),'input_columns':len(PHONE_INPUTS),
+        'numeric_features':len(num),'categorical_features':len(cat),'currency':'INR',
+        'raw_blank_cells':int(x.apply(lambda s:s.str.strip().eq('')).sum().sum()),
+        'excluded_columns':{'model':'product name; used only for grouping and labels','price':'target',
+            'avg_rating':f"user rating, not a hardware spec ({int(raw.avg_rating.eq('').sum())} blanks)"},
+        'fast_charging_zero_w':int((ev.rule=='no_fast_charging_means_0W').sum()),
+        'fast_charging_unknown':int((ev.rule=='fast_charging_wattage_unknown').sum()),
+        'resolution_swapped_rows':int((ev.rule=='portrait_resolution_swapped').sum()),
+        'chip_line_merges':int((ev.rule=='chip_line_merge').sum()),'processor_unknown':int((ev.rule=='processor_unknown').sum()),
+        'generic_missing_cells':int(generic.isna().sum().sum()),'semantic_missing_cells':int(full.isna().sum().sum()),
+        'event_counts':ev.rule.value_counts().to_dict(),
+        'duplicate_rows':int(raw.duplicated().sum()),'same_spec_different_name_rows':int(raw.drop(columns='model').duplicated().sum()),
+        'product_groups':int(groups.nunique()),'n_train':len(tr),'n_test':len(te),
+        'train_groups':int(groups.loc[tr].nunique()),'test_groups':int(groups.loc[te].nunique()),
+        'price_min':float(y.min()),'price_median':float(y.median()),'price_max':float(y.max()),
+        'split_policy':'80/20 GroupShuffleSplit by brand + base model name (storage/RAM variants stay together, seed 42).'}
+    return x,y,groups,tr,te,audit,raw.model
+
+
+LOADERS={'laptop':load_laptop,'phone':load_phone}
 
 
 def main():
-    results={}
-    for name,loader in [('ames',load_ames),('adult',load_adult)]:
-        x,y,tr,te,qa=loader();results[name]=qa
-        print(name,json.dumps(qa,ensure_ascii=False,default=lambda x:int(x)),flush=True)
-    (ROOT/'outputs'/'cleaning_audit.json').write_text(json.dumps(results,ensure_ascii=False,indent=2,default=lambda x:int(x)))
-    return results
+    for folder in [TAB,ROOT/'data'/'cleaned']:folder.mkdir(parents=True,exist_ok=True)
+    out={}
+    for name,loader in LOADERS.items():
+        *_,audit,_names=loader();out[name]=audit
+        print(name,json.dumps(audit,ensure_ascii=False,default=int),flush=True)
+    return out
 
 if __name__=='__main__':main()

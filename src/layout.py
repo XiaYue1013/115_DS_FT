@@ -42,10 +42,10 @@ class Report:
         self.doc.styles['Caption'].font.size=DP(9)
         head=sec.header.paragraphs[0];head.text='MACHINE LEARNING  /  期末專題';head.style='Caption'
         foot=sec.footer.paragraphs[0];foot.alignment=WD_ALIGN_PARAGRAPH.RIGHT
-        foot.add_run('迴歸 × 分類 × 分群   |   ')
+        foot.add_run('規格 × 定價 × 市場定位   |   ')
         field=OxmlElement('w:fldSimple');field.set(qn('w:instr'),'PAGE');foot._p.append(field)
-        self.doc.core_properties.title='從原始髒資料到模型：Ames 房價與 Adult 收入分類'
-        self.doc.core_properties.subject='資料整理、特徵縮放、迴歸、KNN、K-means、結果視覺化'
+        self.doc.core_properties.title='科技產品規格與定價關係預測：筆電與手機'
+        self.doc.core_properties.subject='規格字串解析、特徵縮放、迴歸、KNN、K-means、性價比殘差與市場定位'
         self.doc.core_properties.author=''
 
     def page(self,title):
@@ -85,7 +85,7 @@ class Deck:
     def __init__(self):
         self.prs=Presentation();self.prs.slide_width=PI(13.333);self.prs.slide_height=PI(7.5)
         self.notes=[]
-        self.prs.core_properties.title='從數值到類別：機器學習雙主題實作'
+        self.prs.core_properties.title='科技產品規格與定價關係預測'
         self.prs.core_properties.author=''
     def rect(self,s,x,y,w,h,fill,line=None,radius=False):
         sh=s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE,PI(x),PI(y),PI(w),PI(h))
@@ -109,7 +109,7 @@ class Deck:
             self.text(s,.75,.36,11.6,.4,section.upper(),11,TEAL,True)
             self.text(s,.7,.94,11.95,.85,title,29,INK,True)
             self.rect(s,.72,6.95,11.9,.012,'D5DCD9')
-            self.text(s,.72,7.08,10.5,.22,'ML FINAL PROJECT   /   Ames 房價 × Adult 收入分類',8,GRAY)
+            self.text(s,.72,7.08,10.5,.22,'ML FINAL PROJECT   /   筆電 × 手機｜規格與定價',8,GRAY)
         self.text(s,12.0,7.02,.58,.3,f'{len(self.prs.slides):02d}',10,WHITE if dark else GRAY)
         s.notes_slide.notes_text_frame.text=note
         self.notes.append((len(self.prs.slides),title,note))
@@ -145,7 +145,7 @@ class Deck:
                         from lxml import etree
                         ea=etree.SubElement(run._r.get_or_add_rPr(),'{http://schemas.openxmlformats.org/drawingml/2006/main}ea');ea.set('typeface',FONT)
         return shape
-    def save(self,name='期末專題簡報.pptx',notes_name='簡報講稿.md',heading='機器學習雙主題實作｜逐頁講稿',timing='建議時間：20–25 分鐘。圖中指標來自 outputs/results.json。'):
+    def save(self,name='期末專題簡報.pptx',notes_name='簡報講稿.md',heading='科技產品規格與定價關係預測｜逐頁講稿',timing='建議時間：20–25 分鐘。圖中指標來自 outputs/results.json。'):
         self.prs.save(DEL/name)
         text=[f'# {heading}',timing+'\n']
         for i,title,note in self.notes:text.append(f'## {i:02d}｜{title}\n\n{note}\n')

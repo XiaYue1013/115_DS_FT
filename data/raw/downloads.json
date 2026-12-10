@@ -1,20 +1,25 @@
 [
   {
-    "file": "AmesHousing.txt",
-    "url": "https://jse.amstat.org/v19n3/decock/AmesHousing.txt",
-    "bytes": 960807,
-    "sha256": "6cfe6cb525ba437de428653a1040e2aed7d696640bf75203786a6d7a0e67cfcc"
+    "file": "laptop_price.csv",
+    "dataset": "Laptop Price (Kaggle, Muhammet Varlı), original 13-column release with Price_euros",
+    "kaggle_page": "https://www.kaggle.com/datasets/muhammetvarli/laptop-price",
+    "downloaded_from": "https://raw.githubusercontent.com/Kor4yz/Prediction_notbook_values_characteristics/main/data/raw/laptop_price.csv",
+    "independent_mirror_check": "https://raw.githubusercontent.com/RightFix/LaptopPriceModel/main/dataset/laptop_price.csv (identical cell values; differs only in CRLF line endings)",
+    "sha256": "5b4758d3fb92eefc825f571bfc34ce5333e6413b959c909a746d80d19ce2b5c2",
+    "rows": 1303,
+    "encoding": "UTF-8",
+    "currency": "EUR",
+    "retrieved": "2026-12-10"
   },
   {
-    "file": "AmesDocumentation.txt",
-    "url": "https://jse.amstat.org/v19n3/decock/DataDocumentation.txt",
-    "bytes": 19653,
-    "sha256": "93d741d17422cca39584c6f03fd3f45194501101790bd8241e33d21c991e3eed"
-  },
-  {
-    "file": "adult.zip",
-    "url": "https://archive.ics.uci.edu/static/public/2/adult.zip",
-    "bytes": 620237,
-    "sha256": "7537312dd56c2b98035880805ce99e68183a30ee468aa5329d6df0fbb3cc21bb"
+    "file": "smartphones.csv",
+    "dataset": "Real World Smartphone's Dataset (Kaggle, Abhijit Dahatonde)",
+    "kaggle_page": "https://www.kaggle.com/datasets/abhijitdahatonde/real-world-smartphones-dataset",
+    "downloaded_from": "https://huggingface.co/datasets/jason1966/abhijitdahatonde_real-world-smartphones-dataset/resolve/main/smartphones.csv",
+    "sha256": "feb51e08e750cdd2b666fca850ea9439b65f4f1446d2f16667ee46c46a1653d7",
+    "rows": 980,
+    "encoding": "UTF-8 with BOM",
+    "currency": "INR",
+    "retrieved": "2026-12-10"
   }
 ]

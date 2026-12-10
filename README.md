@@ -1,19 +1,14 @@
-# 機器學習期末專題：真實髒資料版
+# 機器學習期末專題：科技產品規格與定價關係預測
 
-本專題兩個主題使用 **Ames 房價迴歸**與 **UCI Adult 收入分類／分群**。清理的是原始檔實際存在的問題，沒有自行注入缺值、異常或重複列。本版取代原先 Diabetes／Wine 的簡易版本。
+以**筆電**與**智慧型手機**的硬體規格（處理器等級、記憶體、儲存容量、螢幕尺寸／解析度／更新率、重量、品牌）預測售價，再把「實際售價」與「只看規格的預估價」相比，找出**售價高於／低於規格**的機型，畫成市場定位圖，並估計品牌溢價。手機另以 K-means 只用規格切出市場區隔。
+
+兩份資料都是公開的原始檔。文字規格、空白、重複列與命名不一致都來自原檔，沒有人為注入雜訊。
+
+> 舊版（Ames 房價 × Adult 收入）完整保存在 git tag `v2-ames-adult`，本機另有備份 `.archive/v2_ames_adult/`。
 
 ## 快速開始
 
-需要 Python 3.11 以上與網路（只有首次安裝套件需要）。**原始資料已附在 `data/raw/`**，分析可離線重跑。
-
-```bash
-git clone https://github.com/XiaYue1013/115_DS_FT.git
-cd 115_DS_FT
-```
-
-### 一鍵執行
-
-clone 後直接執行，腳本會自動建立虛擬環境、安裝套件，並重現完整專題（分析、報告、驗證）：
+需要 Python 3.11 以上。只有首次安裝套件需要網路；**原始資料已附在 `data/raw/`**，之後可以離線重跑。
 
 | 系統 | 指令 |
 |---|---|
@@ -21,197 +16,115 @@ clone 後直接執行，腳本會自動建立虛擬環境、安裝套件，並�
 | Windows PowerShell | `.\run_all.ps1` |
 | Windows cmd（或雙擊） | `run_all.bat` |
 
-完整執行約數分鐘。腳本後面的參數會傳給 `run_all.py`，例如 `./run_all.sh --skip-pdf`（見下方「一鍵重現」）。沒有 LibreOffice 時會自動跳過 PDF，其餘照常完成。每個作業系統都需各自建立虛擬環境；若 `.venv` 是別的系統建立的，腳本會改用 `.venv-unix`／`.venv-win`。
-
-### 手動安裝
+手動執行：
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Windows PowerShell：.\.venv\Scripts\Activate.ps1
+python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-python run_all.py
-```
-
-repo 只保存原始碼與原始資料；`run_all.py` 會依序重新產生清理後資料、模型、圖表、Word／PPT／Excel／PDF 報告、驗證結果與完整繳交 ZIP。
-
-## 執行後產生的文件
-
-以下檔案不納入版本控制，執行 `run_all.py` 後會出現在 `deliverables/`：
-
-- `期末專題報告.docx`（23 頁）：兩個主題、清理規則與真實異動數、資料字典、關聯性、縮放、模型、清理策略消融、限制與來源。
-- `期末專題簡報.pptx`（32 頁，含逐頁講者備忘稿）。
-- `期末專題簡報_上台版.pptx`（10 頁，約 8 分鐘）與 `上台講稿.md`：精簡版，每頁一個重點、大字體，講者備忘稿附建議秒數。
-- `期末專題報告.pdf`、`期末專題簡報.pdf`：需 LibreOffice。
-- `資料清理前後對照.xlsx`：9 個工作表，可篩選重大清理事件的列號、欄位、原值、新值、規則，並檢查消融結果。
-- `資料清理摘要.md`、`簡報講稿.md`（完整版，約 20–25 分鐘）、`報告文字版.md`。
-
-封面沒有杜撰姓名、學號或課程名稱，可自行加入個人資訊。原始作業要求 `readme.pptx` 未納入 repo。
-
-## 資料真的清理了什麼？
-
-| 問題 | Ames Housing | UCI Adult |
-| --- | --- | --- |
-| 原始規模 | 2,930 筆、82 欄；79 個模型輸入 | 48,842 筆；14 個模型輸入 |
-| 原始特殊標記 | `NA` 13,278 格、空白 719 格 | `?` 6,465 格 |
-| 語意修正 | 13,276 個標記依字典及設施數量改為明確的「無設施」 | `?` 轉真正缺值，保留待訓練流程處理 |
-| 格式修正 | 保留合法 `None`；欄位名正規化；數字型名目代碼統一為字串 | 首尾空白修正 683,788 格；16,281 個測試收入標籤移除句點 |
-| 年份規則 | 2 個年份超出 `[1800, 交易年+1]`，改為缺值，包括車庫年 `2207` | 不適用 |
-| 重複處理 | 沒有重複 PID；未刪除交易 | 訓練完全重複 24、測試完全重複 5；另排除與訓練 14 欄輸入相同的 26 筆測試紀錄 |
-| 後續補值 | 語意與年份規則後 723 格待補值；每折內數值中位數＋缺失指標、類別 Unknown | 原始全集 6,465 格未知類別；比較刪訓練列、眾數與 Unknown |
-
-注意：**Ames 的 `NA` 多半是資料字典明確定義的「沒有設施」，不能把 13,278 格都稱為真正觀測遺失。** 地下室以面積 0 核對，車庫同時核對面積及車位數；不一致的標記保持未知。Ames 另外一筆可疑值是翻修年 2009、交易年 2007：這是依預定範圍規則標記，並非已查證的正確年份。沒有把 2207 擅自猜成 2007。
-
-Adult 完全相同的欄位不能證實同一個人；去重是重複觀測敏感性處理。仍保留相同輸入但標籤不同的案例。跨集合比對不用測試收入標籤。去重後的測試筆數與官方原始基準不同，不能直接當作原排行榜比較。
-
-### 清理證據在哪裡？
-
-除 `data/raw/` 外，以下皆為執行 `run_all.py` 後產生的檔案。
-
-- `data/raw/`：來源原檔、資料字典及下載資訊。原始內容與下載 SHA-256 核對；Adult 解壓後也逐檔比對原 ZIP。
-- `data/cleaned/`：套用固定語意／格式規則後的資料，**仍保留缺值**，避免在切分前學習補值。
-- `outputs/cleaning_audit.json`：清理前後數量、排除數、列數及規則摘要。
-- `outputs/tables/ames_cleaning_events.csv`：每個原始缺失標記、異常年份的逐筆重大異動。
-- `outputs/tables/adult_cleaning_events.csv`：每個 `?`、測試標籤格式修正與列排除事件。
-- `outputs/tables/adult_whitespace_audit.csv`：大量首尾空白修正依來源／欄位完整彙總。
-- `data/*_split.csv`：每列的來源與訓練／測試／排除歸屬、排除原因；Adult 另保留特徵雜湊。
-- `deliverables/資料清理前後對照.xlsx`：上述清理彙總、逐筆事件與消融結果的可篩選 Excel 版本。
-
-重大事件逐筆記錄；683,788 格首尾空白不逐格展開，而以欄位彙總，避免大量格式紀錄蓋過實質問題。
-
-## 研究設計與難度提升
-
-**Ames：**2006–2009 年 2,589 筆訓練；2010 年全部 341 筆測試。訓練資料依月份做五折前向擴展驗證，同月不跨訓練／驗證。Order、PID、SalePrice 不作輸入，其餘 34 個數值＋45 個類別特徵保留。名目型的 `MS SubClass` 與月份視為類別。
-
-- 基準：原尺度房價平均值。
-- Ridge：α = 1、10、100。
-- KNN 迴歸：k = 5、15、31；uniform / distance。
-- Random Forest：180 棵樹；min_samples_leaf = 1、3。
-- 主模型以 log1p(y) 訓練、expm1 回轉，CV 與測試 RMSE 皆以美元計算。
-- 清理對照固定 Ridge α=10，比較通用補值、語意清理、語意清理＋面積等長尾欄 1%/99% 截尾。截尾只改值、不刪樣本；界線只由訓練折估計。
-
-**Adult：**保留官方切分並排除重複，最終訓練 32,537、測試 16,250。採五折 StratifiedGroupKFold，同一完整輸入特徵雜湊不跨訓練／驗證。
-
-- 多數類別基準、Logistic C=0.1/1/10、KNN k=15/31/61 與兩種權重。
-- 數值分支：合理範圍檢查、三個長尾欄 log1p、中位數與缺失指標、StandardScaler。
-- 類別分支：`?`→缺值、Unknown、one-hot；未知類別可推論。
-- 固定 Logistic C=1，比較完整案例訓練、眾數補值、Unknown。完整案例方案**只刪訓練列，驗證／測試分母保持一致**。
-- 固定 KNN k／權重／類別前處理，比較原始數值不縮放與 log1p＋StandardScaler；這是組合效果，不能全歸因於單一標準化步驟。
-- KNN CV 快取每折最大 k 的距離，重用於六個候選；驗證程式比對所選參數與原生 sklearn 的整個第一驗證折分數。
-- K-means 比較 k=2…6，全訓練特徵建模；k 以固定抽樣 2,000 筆的訓練 silhouette 選擇，不使用收入標籤。PCA 也只 fit 訓練資料。
-- 報告 Accuracy、macro F1、正類 F1、ROC AUC、AP 與分組表現，處理類別不平衡及平均分數的侷限。
-
-### 不只保留好看的結果
-
-Ames 的語意清理在測試集有改善，但單獨在時間 CV 不一定勝過通用補值；截尾消融有較明顯改善。依主模型 CV 選出的模型與 2010 年測試最好的模型也可能不同，報告不因測試排名改選。Adult 缺值策略差距較小，KNN 數值轉換較敏感；無監督群集並沒有自然等同收入類別。完整實際數字見 `outputs/results.json` 與報告，CSV 保留完整精度。
-
-CV 的 ± 是折間標準差，不是信賴區間。Ames 的 RMSE 區間為固定預測 2,000 次配對 bootstrap；分類 Accuracy 使用 Wilson 區間，都不涵蓋模型重訓與外部族群變異。沒有巢狀 CV 或外部城市／新年份人口資料驗證。
-
-## 一鍵重現
-
-Python 3.11 以上；本次實際環境記錄在 `outputs/results.json`。
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python run_all.py
-```
-
-Windows 啟用改為 `.venv\Scripts\activate`。首次安裝套件需要網路；**原始資料已附，之後分析可離線重跑**。本次完整版本在 `requirements-lock.txt`；相容平台可用 `pip install -r requirements-lock.txt`。跨 Python／平台可先用 `requirements.txt` 的相容範圍，結果仍應以自己的執行紀錄為準。
-
-完整實驗在本機約數分鐘，視處理器而異。入口依序完成分析、文件、推論範例、清理 Excel、可用時 PDF 轉檔、驗證、SHA-256 與 ZIP。產生檔會以相同名稱更新，原始來源不修改。
-
-```bash
-# 無 LibreOffice：仍完成必繳 DOCX、PPTX 與所有分析
-python run_all.py --skip-pdf
-
-# 分析已完成，只更新文件、附錄、驗證與 ZIP
+python run_all.py              # 完整重跑：分析 → 文件 → Excel → PDF → 驗證 → ZIP
+python run_all.py --skip-pdf   # 沒有 LibreOffice 時
 python run_all.py --documents-only
-
-# 單獨步驟
-python src/datasets.py
-python src/analysis.py
-python src/documents.py
-python src/verify.py
 ```
 
-有 `libreoffice` 或 `soffice` 時自動轉 PDF；沒有則跳過 PDF。中文字型為 Droid Sans Fallback，其他電腦可用思源黑體／Noto Sans CJK 替代；隨附 PDF 可穩定閱讀。模型在目前 sklearn 版本保存，跨版本建議重新訓練。
+在 4 核 ARM（Raspberry Pi）上完整執行約 3–4 分鐘。
 
-## 用保存模型預測 CSV
+## 資料
 
-需先執行 `run_all.py`（或至少 `python src/analysis.py`）產生模型與範例資料。
+| | 筆電 `laptop_price.csv` | 手機 `smartphones.csv` |
+|---|---|---|
+| 來源 | Kaggle *Laptop Price*（Muhammet Varlı），原始 13 欄版本 | Kaggle *Real World Smartphone's Dataset*（Abhijit Dahatonde） |
+| 規模 | 1,303 筆；去重後 1,275 | 980 筆 |
+| 價格 | EUR（約 2017–18 年歐洲零售價） | INR（約 2023 年印度市場價） |
+| 下載紀錄 | `data/raw/downloads.json`（網址、SHA-256，筆電另經第二個鏡像比對內容一致） | 同左 |
+
+兩份資料的年份與幣別不同，因此分開建模，不直接比價。
+
+## 真實清理了什麼？
+
+| 問題 | 筆電 | 手機 |
+|---|---|---|
+| 文字規格 | `8GB`、`1.37kg`、`128GB SSD +  1TB HDD`、螢幕字串、CPU／GPU 名稱 → 數值與等級；7 個欄位解析失敗 0 筆 | 已為數值 |
+| 重複 | 檔尾 14 款機型被重複收錄，移除 28 筆完全相同列（含價格） | 無完全重複 |
+| 名稱變體 | 50 筆：`GTX 960<U+039C>`（希臘字母 Μ 的轉義殘留）、誤標 `GTX 940MX/930MX`、`GTX1080`、尾端空白、`Mac OS X`／`macOS`、`Portégé`／`Portege` | 31 筆晶片名稱合併（`tiger`／`spreadtrum`／`sc9863a` → unisoc） |
+| 空白語意 | — | 快充瓦數空白且標示「無快充」→ 0 W（143）；有快充但瓦數不明 → 缺值（68） |
+| 格式錯置 | — | 39 支解析度寬高對調 → 統一為長邊／短邊 |
+| 非規格欄 | `Product` 只作分組與標示 | `avg_rating` 不是硬體規格，排除 |
+
+每筆重大異動都記在 `outputs/tables/*_cleaning_events.csv`，`deliverables/資料清理前後對照.xlsx` 可篩選查看。
+
+## 研究設計
+
+- **依產品線切分**：同一產品線常有多種配置，價格高度相關。以「品牌＋產品名（去括號配置）」為群組，GroupShuffleSplit 留出 20% 產品線測試，GroupKFold 五折選模。對照實驗顯示，隨機 KFold 的誤差明顯偏低（筆電 0.193 vs 0.216），也就是隨機切分會過度樂觀。
+- **目標**：log(價格)；選模指標為 log 價格 RMSE（≈ 相對誤差），另報 MdAPE、±20% 命中率、幣值 MAE。
+- **模型**：平均值基準、Ridge（α）、KNN（k、權重）、隨機森林（葉節點、特徵比例）；所有補值、標準化、one-hot 只在訓練折內學。
+- **消融**（每次只改一個因素）：清理政策（原始字串／只解析單位／完整解析；手機為通用／語意）、特徵縮放、切分方式、有無品牌。
+- **市場定位**：同一演算法、**不含品牌**的規格模型，以 GroupKFold 對全部機型做跨折預估，溢價％ = 實際 ÷ 規格預估 − 1；品牌溢價為中位數，附 bootstrap 95% 區間。
+- **K-means**：手機只用 9 個核心規格（不含價格與品牌），比較 k=2…7。k=2 只把 4G 和 5G 分開，所以依預先宣告的規則，在 k≥3 中取 silhouette 最高者（k=3）。
+
+## 主要結果（`outputs/results.json`）
+
+| | 筆電 | 手機 |
+|---|---|---|
+| CV 選出 | 隨機森林 | 隨機森林 |
+| 留出測試 MdAPE | 12.8% | 12.1% |
+| 誤差 ±20% 內 | 70% | 72% |
+| 高於規格 ≥25% | 213 款（HP EliteBook／ZBook 等商務、工作站線） | 144 支（Vertu、Signature、Porsche Design 等奢華版） |
+| 低於規格 ≥20% | 140 款 | 117 支（Pixel 2 XL、Poco F1 等舊旗艦） |
+
+手機 K-means 三個區隔的中位價為 INR 9,589／16,592／34,999。分群時沒有使用價格，但區隔可解釋約 48% 的 log 價格變異。
+
+**誠實呈現**：
+- 筆電清理政策在 CV 上「完整解析」最佳，但在測試集上「只解析單位」較低，差距在折間誤差內。
+- 移除品牌對誤差影響很小，表示大部分價格可由規格解釋。
+- 手機留出集抽到 Vertu 等極端案例，因此測試誤差高於 CV。
+- 手機的 iOS／晶片類別會透露品牌，所以品牌溢價估計偏保守。
+
+## 產生的檔案
+
+- `deliverables/期末專題報告.docx`／`.pdf`：21 節，約 26 頁。
+- `deliverables/期末專題簡報.pptx`／`.pdf`：24 頁，含逐頁講者備忘稿；另有 `簡報講稿.md`。
+- `deliverables/期末專題簡報_上台版.pptx`／`.pdf`：9 頁，約 8 分鐘；另有 `上台版講稿.md`。
+- `deliverables/資料清理前後對照.xlsx`：11 個工作表，包含清理事件、解析稽核、消融、市場定位、品牌溢價與區隔。
+- `outputs/figures/`：18 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：21 項驗證。
+
+## 用保存的模型預測新 CSV
+
+CSV 使用與原始檔相同的欄位與格式（例如 `Ram=8GB`、`Weight=1.37kg`）；可額外附 `price`、`product`／`model`、`row_id`。
 
 ```bash
-python src/predict.py --task ames \
-  --input data/examples/ames_new.csv \
-  --output outputs/examples/ames_predictions.csv
-
-python src/predict.py --task adult \
-  --input data/examples/adult_new.csv \
-  --output outputs/examples/adult_predictions.csv
-
-python src/predict.py --task adult-cluster \
-  --input data/examples/adult_new.csv \
-  --output outputs/examples/adult_clusters.csv
-
-# 獨立的截尾 Ridge 消融模型，與主要 CV 勝出模型分開
-python src/predict.py --task ames-clipped \
-  --input data/examples/ames_new.csv \
-  --output outputs/examples/ames_clipped_predictions.csv
+python src/predict.py --task laptop        --input data/examples/laptop_new.csv --output out/laptop_price.csv
+python src/predict.py --task laptop-value  --input data/examples/laptop_new.csv --output out/laptop_value.csv   # 規格預估價與溢價％
+python src/predict.py --task phone         --input data/examples/phone_new.csv  --output out/phone_price.csv
+python src/predict.py --task phone-value   --input data/examples/phone_new.csv  --output out/phone_value.csv
+python src/predict.py --task phone-segment --input data/examples/phone_new.csv  --output out/phone_segment.csv  # 0=入門 1=中階 2=高階
 ```
-
-CSV 使用同一原始量測尺度，需包含該主題全部輸入欄；可加 `row_id`、`target`、`income`、`SalePrice`、`Order`、`PID` 作中繼資料，這些不作模型特徵。欄位名會正規化、欄序會對齊；缺少必要欄或出現無限值會報錯。保留 `NA`／`None`／空白讓清理器依來源判讀，不要先對全資料做補值或縮放。範例是固定測試集前五筆，示範格式，並非額外蒐集的新案例。群集編號不等於收入類別。
-
-若自行讀 CSV，請保留 `keep_default_na=False`，由清理器判斷 `None` 和 `NA` 的語意。數字型名目代碼會統一為字串，避免 CSV 型態推斷導致不同編碼。
 
 ## 檔案結構
 
 ```text
-以下為執行後的完整樣貌；repo 內只有 run_all.*、requirements*.txt、README.md、src/ 與 data/raw/。
-
-run_all.py / .sh / .ps1 / .bat                   分析、文件、清理 Excel、驗證與打包
-requirements.txt               相容版本範圍
-requirements-lock.txt          實際套件版本
+run_all.py / .sh / .ps1 / .bat   一鍵重現
 src/
-  datasets.py                  原始資料、清理事件、切分與稽核
-  preprocessing.py             語意清理、數值轉換與混合 Pipeline
-  analysis.py                  CV、清理消融、模型、分群與 15 組圖表
-  layout.py / documents.py     23 頁 Word、32 頁 PPT 與逐頁講稿
-  predict.py                   CSV 推論與欄位檢查
-  verify.py                    原檔、清理、分割、模型與文件驗證
-data/                          除 raw/ 外皆由 run_all.py 產生
-  raw/                         原始來源、原字典、下載 SHA-256（唯一納入版本控制的資料）
-  cleaned/                     固定規則清理後資料，仍保留缺值
-  ames.csv / adult.csv         正規化欄名的原始特徵與 target
-  *_split.csv                  每筆訓練／測試／排除與原因
-  *_dictionary.csv             模型欄名、原始欄名與型態
-  examples/                    五筆推論格式範例
-  source_checksums.json        原始檔校驗值
-outputs/                       全部由 run_all.py 產生
-  results.json                 完整結果與環境
-  cleaning_audit.json           真實清理前後數量
-  verification.json             驗證結果
-  figures/                     15 張 PNG 與 SVG
-  tables/                      清理事件、CV、預測、消融、分組等 CSV
-  models/                      含前處理的完整模型、PCA
-  examples/                    範例推論結果
-  previews/                    本機版面檢查用，不納入交付 ZIP
-deliverables/                  由 run_all.py 產生：Word、PPT、PDF、Excel、Markdown 與講稿
-SHA256SUMS.json                交付檔案校驗值（產生）
-期末專題完整繳交.zip            完整繳交包（產生）
+  preprocessing.py   規格字串解析、語意規則、訓練折內 Pipeline
+  datasets.py        讀原檔、清理事件紀錄、產品線分組切分
+  analysis.py        模型、消融、市場定位、品牌溢價、K-means、圖表
+  layout.py / documents.py   Word／PPT 與講稿
+  predict.py         CSV 推論
+  verify.py          21 項驗證
+data/raw/            原始 CSV 與 downloads.json（唯一納入版本控制的資料）
 ```
 
-## 驗證項目
+## 限制
 
-驗證原始下載 SHA-256 與解壓來源一致、清理前後真實數量、無設施判讀、異常年份、逐筆重大事件、測試標籤去句點與實際 55 筆排除。核對時序／群組切分不洩漏、相同特徵不跨測試、補值與尺度及截尾只由訓練資料估計。
+- 筆電與手機的年份、幣別不同，結果也不代表今日行情。
+- 發表日期、促銷、保固、材質不在資料中，所以溢價殘差也包含這些因素。
+- 手機資料可能收錄傳聞或預估價機型，例如 iPhone 7s。
+- 處理器等級是預先設定的粗分類，不是跑分。
+- 沒有做巢狀 CV。
 
-另檢查保存模型與 CSV 全部主要測試指標相符、欄序／CSV 型態不改變推論、未知類別可處理、KNN 快取 CV 等價、各消融測試分母一致、K-means／PCA 只 fit 訓練、圖表完整、Word 22 個章節與 32 張投影片均有講稿且物件不越界。PDF 存在時核對 23／32 頁且無空白頁；版面另以渲染預覽人工檢查。
+## 來源
 
-## 來源與署名
+- Muhammet Varlı, *Laptop Price*, Kaggle. https://www.kaggle.com/datasets/muhammetvarli/laptop-price
+- Abhijit Dahatonde, *Real World Smartphone's Dataset*, Kaggle. https://www.kaggle.com/datasets/abhijitdahatonde/real-world-smartphones-dataset
+- [scikit-learn：避免資料洩漏](https://scikit-learn.org/stable/common_pitfalls.html)、[交叉驗證](https://scikit-learn.org/stable/modules/cross_validation.html)、[分群](https://scikit-learn.org/stable/modules/clustering.html)
 
-- De Cock, D. (2011). *Ames, Iowa: Alternative to the Boston Housing Data as an End of Semester Regression Project*. Journal of Statistics Education, 19(3)。[原始資料](https://jse.amstat.org/v19n3/decock/AmesHousing.txt)、[資料字典](https://jse.amstat.org/v19n3/decock/DataDocumentation.txt)。本專題保留原檔，另轉存欄位正規化與清理版本。
-- Becker, B. & Kohavi, R. (1996). *Adult* [Dataset]. UCI Machine Learning Repository. [資料頁](https://archive.ics.uci.edu/dataset/2/adult)、[DOI 10.24432/C5XW20](https://doi.org/10.24432/C5XW20)、[原始 ZIP](https://archive.ics.uci.edu/static/public/2/adult.zip)。CC BY 4.0；本專題正規化標籤、缺值、格式並依上述規則排除重複觀測。
-- [scikit-learn：避免資料洩漏](https://scikit-learn.org/stable/common_pitfalls.html)
-- [scikit-learn：模型評估指標](https://scikit-learn.org/stable/modules/model_evaluation.html)
-
-圖表與分數由隨附程式實際產生。相關性、係數、重要性與分組差異不當作因果結果。
+資料授權以 Kaggle 原頁面標示為準，本專題僅作課堂研究用途。圖表與分數均由隨附程式實際產生；相關性、重要性與溢價不代表因果。

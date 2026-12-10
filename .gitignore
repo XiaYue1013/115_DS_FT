@@ -63,6 +63,6 @@ Desktop.ini
 /deliverables/
 /SHA256SUMS.json
 *.zip
-!/data/raw/adult.zip
-# 初版（Diabetes／Wine）備份
+
+# 舊版備份（Diabetes／Wine、Ames／Adult）
 /.archive/
