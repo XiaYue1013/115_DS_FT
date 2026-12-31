@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-def load():return json.loads((ROOT/'outputs'/'extra_results.json').read_text())
+def load():return json.loads((ROOT/'outputs'/'extra_results.json').read_text(encoding='utf-8'))
 def pick(rows,name):return next(z for z in rows if z.get('model',z.get('setting'))==name)
 def scale_rows(rows):return [[c,f'{a:,.2f}',f'{b:,.2f}',f'{m:.2f}',f'{s:.2f}'] for c,a,b,m,s in rows]
 SCALE_HEAD=['特徵','縮放前平均','縮放前標準差','縮放後平均','縮放後標準差']

@@ -76,10 +76,10 @@ python run_all.py --documents-only
 | | 筆電 | 手機 |
 |---|---|---|
 | CV 選出 | 隨機森林 | 隨機森林 |
-| 留出測試 MdAPE | 12.8% | 12.1% |
-| 誤差 ±20% 內 | 70% | 72% |
-| 高於規格 ≥25% | 213 款（HP EliteBook／ZBook 等商務、工作站線） | 144 支（Vertu、Signature、Porsche Design 等奢華版） |
-| 低於規格 ≥20% | 140 款 | 117 支（Pixel 2 XL、Poco F1 等舊旗艦） |
+| 留出測試 MdAPE | 12.6% | 12.1% |
+| 誤差 ±20% 內 | 69% | 72% |
+| 高於規格 ≥25% | 214 款（HP EliteBook／ZBook 等商務、工作站線） | 144 支（Vertu、Signature、Porsche Design 等奢華版） |
+| 低於規格 ≥20% | 141 款 | 117 支（Pixel 2 XL、Poco F1 等舊旗艦） |
 
 手機 K-means 三個區隔的中位價為 INR 9,589／16,592／34,999。分群時沒有使用價格，但區隔可解釋約 48% 的 log 價格變異。
 
@@ -94,7 +94,7 @@ python run_all.py --documents-only
 - `deliverables/期末專題報告.docx`／`.pdf`：30 節，約 35 頁。
 - `deliverables/期末專題簡報.pptx`／`.pdf`：19 頁，含講者備忘稿；另有 `簡報講稿.md`。
 - `deliverables/資料清理前後對照.xlsx`：11 個工作表，包含清理事件、解析稽核、消融、市場定位、品牌溢價與區隔。
-- `outputs/figures/`：27 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：22 項驗證。
+- `outputs/figures/`：27 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：21 項驗證。
 
 ## 用保存的模型預測新 CSV
 
@@ -118,7 +118,7 @@ src/
   analysis.py        模型、消融、市場定位、品牌溢價、K-means、圖表
   layout.py / documents.py   Word／PPT 與講稿
   predict.py         CSV 推論
-  verify.py          22 項驗證
+  verify.py          21 項驗證
 data/raw/            原始 CSV 與 downloads.json（唯一納入版本控制的資料）
 ```
 

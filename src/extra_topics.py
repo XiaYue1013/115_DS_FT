@@ -185,7 +185,7 @@ def wholesale():
 def main():
     for p in (FIG,TAB,OUT/'models'):p.mkdir(parents=True,exist_ok=True)
     with threadpool_limits(limits=1):result={'bike':bike(),'shopper':shoppers(),'wholesale':wholesale()}
-    (OUT/'extra_results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
+    (OUT/'extra_results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2), encoding='utf-8')
     print(json.dumps({k:{a:b for a,b in v.items() if a!='scaling'} for k,v in result.items()},ensure_ascii=False,indent=1))
 
 if __name__=='__main__':main()

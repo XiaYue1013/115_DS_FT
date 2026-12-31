@@ -23,9 +23,9 @@ def read(name):return pd.read_csv(TAB/(name+'.csv'),keep_default_na=False)
 
 
 def main():
-    r=json.loads((ROOT/'outputs'/'results.json').read_text());checks=[]
+    r=json.loads((ROOT/'outputs'/'results.json').read_text(encoding='utf-8'));checks=[]
     def ok(message):checks.append(message);print('PASS:',message,flush=True)
-    for source in json.loads((ROOT/'data'/'raw'/'downloads.json').read_text()):
+    for source in json.loads((ROOT/'data'/'raw'/'downloads.json').read_text(encoding='utf-8')):
         assert hashlib.sha256((ROOT/'data'/'raw'/source['file']).read_bytes()).hexdigest()==source['sha256']
     ok('Original laptop and smartphone files match their recorded download SHA-256')
 
@@ -116,7 +116,7 @@ def main():
         med=[np.median(pf.target.astype(float).to_numpy()[lab==s]) for s in range(cl['selected_k'])];assert med==sorted(med)
         cols=seg['pipeline'].named_steps['preprocess'].named_steps['columns'].transformers_[0][2];assert 'brand' not in cols and 'price' not in cols
         ok('Phone K-means: segments reproduce, use specs only (no price/brand), and are ordered by median price')
-    ex=json.loads((ROOT/'outputs'/'extra_results.json').read_text())
+    ex=json.loads((ROOT/'outputs'/'extra_results.json').read_text(encoding='utf-8'))
     bk=read('bike_predictions');rf=next(z for z in ex['bike']['metrics'] if z['model']==ex['bike']['selected'])
     close(root_mean_squared_error(bk.actual.astype(float),bk.predicted.astype(float)),rf['test_rmse'],1e-6)
     assert len(bk)==ex['bike']['n_test']
@@ -126,7 +126,7 @@ def main():
     spend=pd.read_csv(ROOT/'data'/'raw'/'wholesale_customers.csv')[['Fresh','Milk','Grocery','Frozen','Detergents_Paper','Delicassen']]
     assert [seg['relabel'][int(v)] for v in seg['pipeline'].predict(spend)]==ws.segment.astype(int).tolist()
     ok('Topics 3-5: bike RMSE and shopper accuracy recompute from saved predictions; wholesale segments reproduce')
-    figs=list((ROOT/'outputs'/'figures').glob('*.png'));manifest=json.loads((ROOT/'deliverables'/'document_manifest.json').read_text())
+    figs=list((ROOT/'outputs'/'figures').glob('*.png'));manifest=json.loads((ROOT/'deliverables'/'document_manifest.json').read_text(encoding='utf-8'))
     assert len(figs)==manifest['figures']==27
     for p in figs:assert p.stat().st_size>10000 and p.with_suffix('.svg').exists()
     ok('27 experiment figures exist as PNG and SVG')
@@ -152,7 +152,7 @@ def main():
             assert z.testzip() is None and sum(n.startswith('xl/worksheets/sheet') for n in z.namelist())==11
         ok('Cleaning workbook has 11 sheets')
     result={'status':'passed','count':len(checks),'checks':checks,'version':r['version']}
-    (ROOT/'outputs'/'verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
+    (ROOT/'outputs'/'verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2), encoding='utf-8')
     print(f'Passed {len(checks)} checks.',flush=True)
     return result
 

@@ -261,9 +261,9 @@ def report(r):
 
 
 def main():
-    r=json.loads((ROOT/'outputs'/'results.json').read_text());sections=report(r);n=slides.build(r)
+    r=json.loads((ROOT/'outputs'/'results.json').read_text(encoding='utf-8'));sections=report(r);n=slides.build(r)
     meta={'report_sections':sections,'slides':n,'figures':len(list((ROOT/'outputs'/'figures').glob('*.png')))}
-    (DEL/'document_manifest.json').write_text(json.dumps(meta,indent=2))
+    (DEL/'document_manifest.json').write_text(json.dumps(meta,indent=2), encoding='utf-8')
     print(f'Generated report ({sections} sections), {n} slides and speaker notes.')
 
 if __name__=='__main__':main()

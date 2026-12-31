@@ -25,7 +25,7 @@ def supplements():
     import pandas as pd
     sys.path.insert(0,str(ROOT/'src'))
     from predict import predict
-    r=json.loads((ROOT/'outputs'/'results.json').read_text())
+    r=json.loads((ROOT/'outputs'/'results.json').read_text(encoding='utf-8'))
     (ROOT/'data'/'examples').mkdir(exist_ok=True);(ROOT/'outputs'/'examples').mkdir(exist_ok=True)
     for topic,tasks in [('laptop',['laptop','laptop-value']),('phone',['phone','phone-value','phone-segment'])]:
         frame=pd.read_csv(ROOT/'data'/f'{topic}.csv',dtype=str,keep_default_na=False).set_index('row_id')
@@ -34,7 +34,7 @@ def supplements():
         examples.to_csv(ROOT/'data'/'examples'/f'{topic}_new.csv',index=False)
         for task in tasks:predict(task,examples).to_csv(ROOT/'outputs'/'examples'/f'{task}_predictions.csv',index=False)
     original={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/'data'/'raw').iterdir() if p.is_file()}
-    (ROOT/'data'/'source_checksums.json').write_text(json.dumps(original,indent=2)+'\n')
+    (ROOT/'data'/'source_checksums.json').write_text(json.dumps(original,indent=2)+'\n', encoding='utf-8')
     with pd.ExcelWriter(ROOT/'deliverables'/'資料清理前後對照.xlsx',engine='xlsxwriter') as writer:
         for sheet,name in SHEETS.items():
             df=pd.read_csv(ROOT/'outputs'/'tables'/(name+'.csv'),keep_default_na=False)
@@ -52,7 +52,7 @@ def supplements():
      f"- avg_rating 不是硬體規格，排除；依基本機型分組切分：訓練 {b['n_train']}、測試 {b['n_test']}。\n",
      '## 如何檢查','- 開啟「資料清理前後對照.xlsx」篩選逐筆事件、解析稽核、消融、市場定位與品牌溢價。',
      '- 原始檔在 data/raw（附下載來源與 SHA-256）；固定規則解析後資料在 data/cleaned。','- 補值、縮放只在每折訓練資料內學習；細節見 Word／PPT 與 src。']
-    (ROOT/'deliverables'/'資料清理摘要.md').write_text('\n'.join(lines)+'\n')
+    (ROOT/'deliverables'/'資料清理摘要.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')
 
 
 def package():
@@ -61,7 +61,7 @@ def package():
         files.extend(p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts and 'previews' not in p.parts)
     files.extend(ROOT/name for name in ['README.md','requirements.txt','requirements-lock.txt','run_all.py','run_all.sh','run_all.bat','run_all.ps1','HANDOFF.md','readme.pptx','.gitignore'] if (ROOT/name).exists())
     files=sorted(files);manifest={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-    sums=ROOT/'SHA256SUMS.json';sums.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+    sums=ROOT/'SHA256SUMS.json';sums.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
     archive=ROOT/'期末專題完整繳交.zip'
     with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for p in [*files,sums]:z.write(p,'期末專題/'+str(p.relative_to(ROOT)))

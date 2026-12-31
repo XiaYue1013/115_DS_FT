@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+import numpy as np
 import pandas as pd
 from lxml import etree
 from pptx import Presentation
@@ -90,6 +91,17 @@ class Deck:
             for r in p.runs:font(r,14,BLACK,True)
         c.has_legend=legend
         if legend:c.legend.position=XL_LEGEND_POSITION.BOTTOM;c.legend.include_in_layout=False
+    def density(self,s,x,y,w,h,series,lo,hi,title):
+        data=XyChartData();edges=np.linspace(lo,hi,21)
+        for label,values in series:
+            v=np.asarray(values,float);v=v[~np.isnan(v)];share=np.histogram(v,edges)[0]/len(v)*100
+            line=data.add_series(label)
+            for u,p in zip((edges[:-1]+edges[1:])/2,share):line.add_data_point(round(float(u),4),round(float(p),2))
+        c=s.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS,In(x),In(y),In(w),In(h),data).chart
+        self.style(c,title,True);c.font.size=Pt(9);c.chart_title.text_frame.paragraphs[0].runs[0].font.size=Pt(12)
+        for ser,color in zip(c.series,[NAVY,ORANGE]):ser.smooth=False;ser.format.line.color.rgb=RGBColor.from_string(color)
+        c.category_axis.minimum_scale=float(lo);c.category_axis.maximum_scale=float(hi)
+        c.category_axis.has_major_gridlines=False;c.value_axis.has_major_gridlines=False;c.value_axis.visible=False
     def scatter(self,s,x,y,w,h,actual,pred,title):
         data=XyChartData();a=data.add_series('機型')
         for u,v in zip(actual,pred):a.add_data_point(float(u),float(v))
@@ -113,7 +125,7 @@ class Deck:
 
 
 def build(r):
-    ex=json.loads((ROOT/'outputs'/'extra_results.json').read_text())
+    ex=json.loads((ROOT/'outputs'/'extra_results.json').read_text(encoding='utf-8'))
     L,P=r['laptop'],r['phone'];b,sh,w=ex['bike'],ex['shopper'],ex['wholesale'];d=Deck()
     read=lambda n:pd.read_csv(TAB/(n+'.csv'),encoding='utf-8-sig')
     name=lambda k:ZH.get(k,k)
@@ -124,14 +136,22 @@ def build(r):
             x=.6+i*4.1;d.card(s,x,1.45,3.93,1.95)
             d.text(s,x+.12,1.62,3.7,.4,head,18,NAVY,True);d.text(s,x+.12,2.08,3.7,1.25,body,14)
         d.shot(s,code,3.6,11.9 if code!='wholesale' else 11.4)
-    def relation(title,corr,scaling,finding,note):
+    def relation(title,corr,scaling,finding,note,values,pair,log=False):
         s=d.slide(title,note);top=list(corr.items())[:5]
         d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,6.6,4.6,[name(k) for k,_ in top],[('相關係數',[v for _,v in top])],'與預測目標的相關係數')
-        d.text(s,7.5,1.55,5,.4,'特徵縮放（StandardScaler）',16,NAVY,True)
-        d.table(s,7.5,2.05,5.1,[['特徵','原平均','原標準差','縮放後']]+[[name(c),f'{m:,.1f}',f'{sd:,.1f}','平均0／標準差1'] for c,m,sd in scaling],12,widths=[1.45,1.0,1.05,1.6])
+        d.text(s,7.5,1.45,5,.4,'特徵縮放（StandardScaler）',16,NAVY,True)
+        d.table(s,7.5,1.9,5.1,[['特徵','原平均','原標準差']]+[[name(c),f'{m:,.1f}',f'{sd:,.1f}'] for c,m,sd in scaling],11,.34,widths=[2.1,1.5,1.5])
+        raw=[(name(k),values[k].to_numpy(float)) for k in pair]
+        hi=max(np.nanpercentile(v,98) for _,v in raw)
+        d.density(s,7.45,3.75,2.6,2.4,raw,0,hi,'縮放前')
+        z=[(n,np.log1p(v) if log else v) for n,v in raw]
+        d.density(s,10.1,3.75,2.6,2.4,[(n,(v-np.nanmean(v))/np.nanstd(v)) for n,v in z],-3,3,'取 log 後縮放' if log else '縮放後')
         d.text(s,.7,6.2,11.3,.7,finding,16)
     def scaled(topic,cols):
         t=read(f'{topic}_scaling').set_index('feature');return [[c,t.before_mean[c],t.before_sd[c]] for c in cols]
+    def mean_row(part):return next(z for z in part['metrics'] if z['model']=='Mean baseline')
+    cleaned=lambda topic:pd.read_csv(ROOT/'data'/'cleaned'/f'{topic}.csv')
+    source=lambda file:pd.read_csv(ROOT/'data'/'raw'/file)
     def pick(rows,cols):return [[c[0],c[1],c[2]] for c in rows if c[0] in cols]
 
     s=d.slide('','大家好，我的期末專題一共有五個主題，用到迴歸、KNN 和 K-means 三種方法。')
@@ -145,23 +165,25 @@ def build(r):
     q=L['audit'];win=next(z for z in L['metrics'] if z['model']==L['selected_model'])
     intro('主題一：筆電價格預測','由硬體規格預測筆電售價（歐元）。',f"{q['raw_rows']:,} 筆、{q['raw_columns']} 欄：品牌、CPU、記憶體、儲存、螢幕、重量等。",
       f"移除重複 {q['duplicate_rows_removed']} 筆。\n文字規格（8GB、1.37kg）轉成數值。\n同一產品線不同時出現在訓練與測試。",'laptop','第一個主題是筆電。原始資料的規格都是文字，要先轉成數字模型才能比較大小。')
-    relation('筆電：相關性與特徵縮放',L['top_correlations'],scaled('laptop',['ram_gb','ssd_gb','weight_kg','cpu_ghz']),'處理器等級、記憶體和 SSD 容量與價格關係最大。','和價格最相關的是處理器等級。重量和容量的單位差很多，所以要標準化。')
-    s=d.slide('筆電：預測結果',f"每一點是一台測試用的筆電，越靠近橘線代表預測越準。誤差中位數約百分之 {win['test_mdape']*100:.0f}。")
+    relation(f"筆電：{name(next(iter(L['top_correlations'])))}和價格最相關",L['top_correlations'],scaled('laptop',['ram_gb','ssd_gb','weight_kg','cpu_ghz']),'處理器等級、記憶體和 SSD 容量與價格關係最大。','和價格最相關的是處理器等級。記憶體和 SSD 容量的單位差很多，看右下的圖，縮放後才在同一把尺上。',cleaned('laptop'),['ram_gb','ssd_gb'])
+    base=mean_row(L)
+    s=d.slide(f"筆電：只看規格，價格誤差約 {win['test_mdape']:.0%}",f"每一點是一台測試用的筆電，越靠近橘線代表預測越準。如果每台都猜平均價，誤差中位數是百分之 {base['test_mdape']*100:.0f}，模型降到百分之 {win['test_mdape']*100:.0f}。")
     pr=read('laptop_predictions');d.scatter(s,.8,1.4,8.2,5.4,pr.actual,pr[L['selected_model']],'測試資料：實際與預測價格（EUR）')
-    d.table(s,9.3,2.0,3.4,[['指標','隨機森林' if L['selected_model']=='Random forest' else L['selected_model']],['誤差中位數',f"{win['test_mdape']:.1%}"],['誤差 20% 內',f"{win['test_within_20pct']:.0%}"],['R²（log）',f"{win['test_r2_log']:.2f}"]],14)
+    d.table(s,9.3,2.0,3.5,[['指標','隨機森林' if L['selected_model']=='Random forest' else L['selected_model'],'猜平均'],['誤差中位數',f"{win['test_mdape']:.1%}",f"{base['test_mdape']:.1%}"],['誤差 20% 內',f"{win['test_within_20pct']:.0%}",f"{base['test_within_20pct']:.0%}"],['R²（log）',f"{win['test_r2_log']:.2f}",f"{base['test_r2_log']:.2f}"]],12,widths=[1.45,1.15,.9])
     d.text(s,9.3,4.2,3.4,2,'比較 Ridge、KNN、隨機森林後，以交叉驗證選出誤差最小的模型。',15,GRAY)
 
     # 2 phone
     q=P['audit'];win=next(z for z in P['metrics'] if z['model']==P['selected_model']);cl=P['clustering']
     intro('主題二：手機價格預測與分群','由規格預測手機售價（印度盧比），並依規格分群。',f"{q['raw_rows']} 筆、{q['raw_columns']} 欄：處理器、記憶體、螢幕、電池、快充、相機、5G 等。",
       f"沒有快充的空白瓦數補 0（{q['fast_charging_zero_w']} 筆）。\n解析度寬高顛倒修正（{q['resolution_swapped_rows']} 筆）。\n其他缺值用訓練資料中位數補。",'phone','第二個主題是手機。重點是空白的意思不一樣，沒有快充要補零，不能用中位數。')
-    relation('手機：相關性與特徵縮放',P['top_correlations'],scaled('phone',['processor_speed','ram_gb','storage_gb','battery_mah']),'處理器時脈、解析度和記憶體與價格關係最大。','手機和價格最相關的是處理器時脈。電池容量是幾千，時脈只有個位數，一定要縮放。')
-    s=d.slide('手機：預測結果',f"手機的誤差中位數約百分之 {win['test_mdape']*100:.0f}。少數奢華款的價格無法用規格解釋。")
+    relation(f"手機：{name(next(iter(P['top_correlations'])))}和價格最相關",P['top_correlations'],scaled('phone',['processor_speed','ram_gb','storage_gb','battery_mah']),'處理器時脈、解析度和記憶體與價格關係最大。','手機和價格最相關的是處理器時脈。電池容量是幾千，時脈只有個位數，一定要縮放。',cleaned('phone'),['processor_speed','battery_mah'])
+    base=mean_row(P)
+    s=d.slide(f"手機：誤差約 {win['test_mdape']:.0%}，奢華款猜不準",f"全部猜平均價的話，誤差中位數是百分之 {base['test_mdape']*100:.0f}，模型降到百分之 {win['test_mdape']*100:.0f}。少數奢華款的價格無法用規格解釋。")
     pr=read('phone_predictions');d.scatter(s,.8,1.4,8.2,5.4,pr.actual,pr[P['selected_model']],'測試資料：實際與預測價格（INR）')
-    d.table(s,9.3,2.0,3.4,[['指標','數值'],['誤差中位數',f"{win['test_mdape']:.1%}"],['誤差 20% 內',f"{win['test_within_20pct']:.0%}"],['R²（log）',f"{win['test_r2_log']:.2f}"]],14)
+    d.table(s,9.3,2.0,3.5,[['指標','模型','猜平均'],['誤差中位數',f"{win['test_mdape']:.1%}",f"{base['test_mdape']:.1%}"],['誤差 20% 內',f"{win['test_within_20pct']:.0%}",f"{base['test_within_20pct']:.0%}"],['R²（log）',f"{win['test_r2_log']:.2f}",f"{base['test_r2_log']:.2f}"]],12,widths=[1.45,1.15,.9])
     worst=P['largest_test_errors'][0]
     d.text(s,9.3,4.2,3.4,2,f"右下最遠的一點是 {worst['name']}：\n實際 {worst['actual']:,.0f}，預測 {worst['predicted']:,.0f}。\n奢華品牌的價格無法用規格解釋。",15,GRAY)
-    s=d.slide('手機：K-means 分群',f"只用規格分群，不給價格，分出 {cl['selected_k']} 群之後，價格自然有高低之分。")
+    s=d.slide(f"手機：不看價格也分出 {cl['selected_k']} 種價位",f"只用規格分群，不給價格，分出 {cl['selected_k']} 群之後，價格自然有高低之分。")
     prof=cl['profile'];d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.35,7.2,3.55,[f"第 {int(z['segment'])+1} 群" for z in prof],[('價格中位數',[z['price'] for z in prof])],'各群價格中位數（INR）','#,##0')
     d.table(s,8.1,1.7,4.6,[['群','手機數','記憶體','5G 比例']]+[[int(z['segment'])+1,int(z['n']),f"{z['ram_gb']:.0f} GB",f"{z['share_5g']:.0%}"] for z in prof],13)
     d.text(s,8.1,3.8,4.6,.8,f"k = {cl['selected_k']}，silhouette = {cl['silhouette']:.2f}。\n分群沒有使用價格。",16)
@@ -171,20 +193,22 @@ def build(r):
     a=b['audit'];win=next(z for z in b['metrics'] if z['model']==b['selected'])
     intro('主題三：共享單車租借量預測','用時間和天氣預測每小時租借量。',f"{a['rows']:,} 筆、{a['columns']} 欄，華盛頓特區 2011–2012 年。",
       f"casual + registered 就等於答案，移除。\n濕度為 0 的 {a['zero_humidity']} 筆視為缺值。\n以「整天」切分訓練與測試。",'bike','第三個主題是共享單車。有兩個欄位加起來就是答案，要拿掉，不然等於作弊。')
-    relation('單車：相關性與特徵縮放',b['correlations'],pick([[c,m,sd] for c,m,sd,*_ in b['scaling']],['temp','hum','windspeed','hr']),'氣溫和時段的關係最大，濕度越高租借越少。','氣溫和小時跟租借量最有關係。')
-    s=d.slide('單車：預測結果',f"藍線是實際值，橘線是預測值，兩條很接近。早上八點和下午五點是高峰。")
+    relation(f"單車：{'、'.join(name(k) for k in list(b['correlations'])[:2])}最有關係",b['correlations'],pick([[c,m,sd] for c,m,sd,*_ in b['scaling']],['temp','hum','windspeed','hr']),'氣溫和時段的關係最大，濕度越高租借越少。','氣溫和小時跟租借量最有關係。',source('bike_hour.csv'),['temp','hr'])
+    base=next(z for z in b['metrics'] if z['model']=='平均值基準')
+    s=d.slide(f"單車：預測誤差從 {base['test_rmse']:.0f} 降到 {win['test_rmse']:.0f}",f"藍線是實際值，橘線是預測值，兩條很接近。全部猜平均的 RMSE 是 {base['test_rmse']:.0f}，模型降到 {win['test_rmse']:.0f}。早上八點和下午五點是高峰。")
     raw=pd.read_csv(ROOT/'data'/'raw'/'bike_hour.csv').set_index('instant');pr=read('bike_predictions');pr['hr']=raw.hr.loc[pr.instant].values;g=pr.groupby('hr')[['actual','predicted']].mean()
     d.chart(s,XL_CHART_TYPE.LINE,.6,1.4,9,5.3,[str(i) for i in g.index],[('實際',g.actual.round(1)),('預測',g.predicted.round(1))],'測試日期：各小時平均租借量',labels=False)
-    d.table(s,9.9,2.0,2.8,[['指標','隨機森林' if b['selected']=='隨機森林' else b['selected']],['RMSE',f"{win['test_rmse']:.1f}"],['MAE',f"{win['test_mae']:.1f}"],['R²',f"{win['test_r2']:.2f}"]],14)
+    d.table(s,9.75,2.0,3.1,[['指標',b['selected'],'猜平均'],['RMSE',f"{win['test_rmse']:.1f}",f"{base['test_rmse']:.1f}"],['MAE',f"{win['test_mae']:.1f}",f"{base['test_mae']:.1f}"],['R²',f"{win['test_r2']:.2f}",f"{base['test_r2']:.2f}"]],12,widths=[.8,1.3,1.0])
     d.text(s,9.9,4.2,2.8,2.4,f"若用前面日期預測最後 20%，RMSE 會升到 {b['time_split_rmse']:.0f}。",14,GRAY)
 
     # 4 shoppers
     a=sh['audit'];m={z['model']:z for z in sh['metrics']};knn,lr=m['KNN 分類'],m['Logistic 迴歸'];nopv=sh['ablation'][2]
     intro('主題四：網購成交預測','由瀏覽行為判斷訪客會不會下單。',f"{a['rows']:,} 筆、{a['columns']} 欄：頁面瀏覽數、停留時間、跳出率、月份等。",
       f"移除重複 {a['duplicates']} 筆。\n類別欄位做 one-hot。\n成交只占 {a['buy_rate']:.1%}，用分層抽樣。",'shopper','第四個主題是預測訪客會不會買。會買的人只有一成五左右，資料不平衡。')
-    relation('網購：相關性與特徵縮放',sh['correlations'],[[c,mn,sd] for c,mn,sd,*_ in sh['scaling'] if c in ['ProductRelated','ProductRelated_Duration','PageValues']],f"不縮放時 KNN 的 F1 只有 {sh['ablation'][1]['f1']:.2f}，縮放後 {sh['ablation'][0]['f1']:.2f}。",'這個主題很能看出縮放的重要，KNN 是算距離的，不縮放效果差很多。')
-    s=d.slide('網購：KNN 分類結果',f"KNN 說會買的時候多半是對的，但是漏掉很多買家。Logistic 迴歸整體比較好。")
-    d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,7.4,4.6,['Precision','Recall','F1'],[('KNN',[knn[k] for k in ['precision','recall','f1']]),('Logistic 迴歸',[lr[k] for k in ['precision','recall','f1']])],'測試資料表現')
+    relation(f"網購：縮放後 KNN 的 F1 從 {sh['ablation'][1]['f1']:.2f} 升到 {sh['ablation'][0]['f1']:.2f}",sh['correlations'],[[c,mn,sd] for c,mn,sd,*_ in sh['scaling'] if c in ['ProductRelated','ProductRelated_Duration','PageValues']],f"不縮放時 KNN 的 F1 只有 {sh['ablation'][1]['f1']:.2f}，縮放後 {sh['ablation'][0]['f1']:.2f}。",'這個主題很能看出縮放的重要，KNN 是算距離的，不縮放效果差很多。',source('online_shoppers.csv').drop_duplicates(),['ProductRelated','ProductRelated_Duration'])
+    base=m['多數類基準']
+    s=d.slide('網購：KNN 抓得到買家，但輸 Logistic',f"如果全部猜不買，正確率也有百分之 {base['accuracy']*100:.0f}，但一個買家都抓不到，F1 是 0。KNN 說會買的時候多半是對的，但是漏掉很多買家，Logistic 迴歸整體比較好。")
+    d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,7.4,4.6,['Precision','Recall','F1'],[('KNN',[knn[k] for k in ['precision','recall','f1']]),('Logistic 迴歸',[lr[k] for k in ['precision','recall','f1']]),('全部猜不買',[base[k] for k in ['precision','recall','f1']])],'測試資料表現')
     pr=read('shopper_predictions');cm=pd.crosstab(pr.actual,pr.predicted)
     d.text(s,8.3,1.55,4.4,.4,'KNN 混淆矩陣',16,NAVY,True)
     d.table(s,8.3,2.05,4.4,[['','預測沒買','預測有買'],['實際沒買',cm.loc[0,0],cm.loc[0,1]],['實際有買',cm.loc[1,0],cm.loc[1,1]]],14,.55)
@@ -196,8 +220,8 @@ def build(r):
       "沒有缺值。\n金額差距很大，先取 log 再標準化。\n通路與地區不放入分群。",'wholesale','第五個主題沒有標準答案，用 K-means 把採購習慣相近的客戶分在一起。')
     cm=read('wholesale_segments')[['Fresh','Milk','Grocery','Frozen','Detergents_Paper','Delicassen']].corr();pairs=sorted(((f'{name(x)}–{name(y)}',float(cm.loc[x,y])) for i,x in enumerate(cm) for y in list(cm)[i+1:]),key=lambda z:-abs(z[1]))
     s_rows=[[c,mn,sd] for c,mn,sd,*_ in w['scaling'] if c in ['Fresh','Milk','Grocery','Detergents_Paper']]
-    relation('批發：相關性與特徵縮放',dict(pairs[:4]),s_rows,'雜貨、清潔用品、乳品常常一起採購。（分群沒有預測目標，改看特徵之間的相關）','雜貨和清潔用品的相關最高。')
-    s=d.slide('批發：分群結果',f"分成 {w['k']} 群，一群偏生鮮和冷凍，多半是餐廳旅館；另一群偏雜貨和清潔用品，多半是零售店。")
+    relation(f"批發：{pairs[0][0].replace('–','和')}常一起採購",dict(pairs[:4]),s_rows,'雜貨、清潔用品、乳品常常一起採購。（分群沒有預測目標，改看特徵之間的相關）','雜貨和清潔用品的相關最高。',source('wholesale_customers.csv'),['Fresh','Detergents_Paper'],log=True)
+    s=d.slide('批發：分出餐旅和零售兩種傾向',f"分成 {w['k']} 群，一群偏生鮮和冷凍，多半是餐廳旅館；另一群偏雜貨和清潔用品，多半是零售店。")
     cats=['Fresh','Milk','Grocery','Frozen','Detergents_Paper','Delicassen']
     c=d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.5,1.45,9,4.7,[name(c) for c in cats],[(f"第 {z['segment']+1} 群",[z[c] for c in cats]) for z in prof],'各群年採購額中位數','#,##0')
     c.plots[0].gap_width=60;c.plots[0].overlap=-15;c.plots[0].data_labels.font.size=Pt(10)
@@ -205,9 +229,10 @@ def build(r):
     d.text(s,9.9,3.8,2.8,2.4,f"silhouette = {w['silhouette']:.2f}，兩群的界線不是很清楚。",14,GRAY)
 
     s=d.slide('總結','總結來說，資料整理和特徵縮放對結果影響很大。以上是我的報告，謝謝。')
-    d.table(s,.9,1.55,11.5,[['主題','方法','結果'],['筆電價格','隨機森林迴歸',f"誤差中位數 {next(z for z in L['metrics'] if z['model']==L['selected_model'])['test_mdape']:.1%}"],
-      ['手機價格','迴歸、K-means',f"誤差中位數 {next(z for z in P['metrics'] if z['model']==P['selected_model'])['test_mdape']:.1%}，分 {cl['selected_k']} 群"],
-      ['單車租借量','隨機森林迴歸',f"R² {next(z for z in b['metrics'] if z['model']==b['selected'])['test_r2']:.2f}"],
-      ['網購成交','KNN',f"F1 {knn['f1']:.2f}，漏掉的買家偏多"],['批發客戶','K-means',f"分 {w['k']} 群"]],16,.55,[3,3,5.5])
+    pct=lambda part:next(z for z in part['metrics'] if z['model']==part['selected_model'])['test_mdape']
+    d.table(s,.9,1.55,11.5,[['主題','方法','結果','比較基準'],['筆電價格','隨機森林迴歸',f"誤差中位數 {pct(L):.1%}",f"猜平均 {mean_row(L)['test_mdape']:.1%}"],
+      ['手機價格','迴歸、K-means',f"誤差中位數 {pct(P):.1%}，分 {cl['selected_k']} 群",f"猜平均 {mean_row(P)['test_mdape']:.1%}"],
+      ['單車租借量','隨機森林迴歸',f"RMSE {next(z for z in b['metrics'] if z['model']==b['selected'])['test_rmse']:.1f}",f"猜平均 {next(z for z in b['metrics'] if z['model']=='平均值基準')['test_rmse']:.1f}"],
+      ['網購成交','KNN',f"F1 {knn['f1']:.2f}，漏掉的買家偏多",f"全部猜不買 {m['多數類基準']['f1']:.2f}"],['批發客戶','K-means',f"分 {w['k']} 群",'無標準答案']],16,.55,[2.2,2.4,3.9,3.0])
     d.text(s,.9,5.3,11.5,1.4,'做完的心得：先把資料整理好、特徵縮放到同一尺度，模型的結果才可靠。\n限制：資料年份較舊；分群沒有標準答案。',17)
     d.save();return len(d.prs.slides)
