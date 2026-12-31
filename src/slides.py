@@ -30,7 +30,7 @@ def font(run,size,color=BLACK,bold=False,name=FONT):
 class Deck:
     def __init__(self):
         self.prs=Presentation();self.prs.slide_width=In(13.333);self.prs.slide_height=In(7.5);self.notes=[]
-        self.prs.core_properties.title='機器學習期末專題';self.prs.core_properties.author=''
+        self.prs.core_properties.title='資料科學期末專題';self.prs.core_properties.author=''
     def text(self,s,x,y,w,h,text,size=18,color=BLACK,bold=False,name=FONT):
         box=s.shapes.add_textbox(In(x),In(y),In(w),In(h));tf=box.text_frame;tf.word_wrap=True
         for i,line in enumerate(text.split('\n')):
@@ -51,9 +51,6 @@ class Deck:
         if len(note)<=40:note+='這一頁的數字都是程式實際跑出來的結果，可以對照左邊的圖表和右邊的表格來看。'
         s.notes_slide.notes_text_frame.text=note;self.notes.append((len(self.prs.slides),title or '封面',note))
         return s
-    def shot(self,s,name,y,w):
-        path=ASSETS/f'code_{name}.png';pic=s.shapes.add_picture(str(path),int((self.prs.slide_width-In(w))/2),In(y),width=In(w))
-        pic.name=f'code {name}';return pic
     def card(self,s,x,y,w,h):
         c=s.shapes.add_shape(MSO_SHAPE.RECTANGLE,In(x),In(y),In(w),In(h));c.shadow.inherit=False
         c.fill.solid();c.fill.fore_color.rgb=RGBColor.from_string('FFFFFF');c.line.color.rgb=RGBColor.from_string('D5DEEA')
@@ -121,7 +118,7 @@ class Deck:
             axis.has_title=True;axis.axis_title.text_frame.text=label
     def save(self):
         self.prs.save(DEL/'期末專題簡報.pptx')
-        (DEL/'簡報講稿.md').write_text('\n'.join(['# 機器學習期末專題｜講稿']+[f'\n## {i:02d}｜{t}\n\n{n}' for i,t,n in self.notes])+'\n',encoding='utf-8')
+        (DEL/'簡報講稿.md').write_text('\n'.join(['# 資料科學期末專題｜講稿']+[f'\n## {i:02d}｜{t}\n\n{n}' for i,t,n in self.notes])+'\n',encoding='utf-8')
 
 
 def build(r):
@@ -184,7 +181,7 @@ def build(r):
     def pick(rows,cols):return [[c[0],c[1],c[2]] for c in rows if c[0] in cols]
 
     s=d.slide('','大家好，我的期末專題一共有五個主題，用到迴歸、KNN 和 K-means 三種方法。')
-    d.text(s,1.0,2.0,9,1,'機器學習期末專題',48,'FFFFFF',True);d.text(s,1.05,3.35,9,.6,'迴歸、K 鄰近演算法與 K-means 的五個應用',22,'C9DCEF')
+    d.text(s,1.0,2.0,9,1,'資料科學期末專題',48,'FFFFFF',True);d.text(s,1.05,3.35,9,.6,'迴歸、K 鄰近演算法與 K-means 的五個應用',22,'C9DCEF')
     d.text(s,1.05,5.6,8,.5,'組別／姓名：',18,'FFFFFF')
     s=d.slide('報告大綱','每個主題依序說明主題定義、資料集、相關性與縮放，最後是預測結果。')
     d.table(s,1.2,1.7,10.9,[['主題','方法','資料'],['1. 筆電價格預測','迴歸','Kaggle Laptop Price'],['2. 手機價格預測與分群','迴歸、K-means','Kaggle Smartphones'],

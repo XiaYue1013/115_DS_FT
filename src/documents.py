@@ -95,7 +95,7 @@ def report(r):
     for _ in range(3):d.p('')
     d.doc.add_heading('科技產品規格\n與定價關係預測',0);d.md.append('# 科技產品規格與定價關係預測\n')
     d.doc.add_heading('筆電 × 智慧型手機｜規格預估價、性價比殘差與市場定位',2)
-    d.p('機器學習期末專題｜完整實證報告','Subtitle')
+    d.p('資料科學期末專題｜完整實證報告','Subtitle')
     d.p('處理器等級、記憶體、儲存容量、螢幕尺寸／解析度／更新率、重量、品牌 → 預測售價。')
     d.p('RIDGE / KNN / RANDOM FOREST / K-MEANS / 性價比殘差')
     d.p('兩份資料均為公開原始檔；文字規格、空白、重複與命名不一致都來自原檔，未人為注入雜訊。所有分數由隨附程式實際計算。')
@@ -249,7 +249,7 @@ def report(r):
     d.page('30  重現、檔案與參考資料')
     d.p('建立 Python 3.11+ 虛擬環境後：')
     d.p('python -m pip install -r requirements.txt\npython run_all.py')
-    d.p('原始檔已隨附於 data/raw/，並以 downloads.json 記錄來源網址與 SHA-256；重跑不需連網。run_all.py 依序完成分析、文件、推論範例、清理 Excel、可用時轉 PDF、驗證與 ZIP。舊版（Ames／Adult）保存在 GitHub 的 git tag v2-ames-adult。')
+    d.p('原始檔已隨附於 data/raw/，並以 downloads.json 記錄來源網址與 SHA-256；重跑不需連網。run_all.py 依序完成分析、文件、推論範例、清理 Excel、可用時轉 PDF、驗證與 ZIP。')
     d.table(['位置','內容'],[['data/raw/','兩份原始 CSV 與下載紀錄'],['data/cleaned/','固定規則解析後的特徵（仍保留缺值）'],['outputs/tables/','清理事件、解析稽核、CV、預測、消融、市場定位、品牌溢價、分群'],['outputs/models/','完整 Pipeline：價格模型、規格估價模型、手機區隔模型'],['deliverables/','Word、PPT、PDF、Excel 與逐頁講稿']])
     d.p('環境：'+'；'.join(f'{k} {v}' for k,v in r['environment'].items())+'。')
     for name,url in SOURCES:

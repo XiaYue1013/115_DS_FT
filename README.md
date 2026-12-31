@@ -1,139 +1,116 @@
-# 機器學習期末專題：科技產品規格與定價關係預測
+# 資料科學期末專題：迴歸、KNN 與 K-means 的五個應用
 
-以**筆電**與**智慧型手機**的硬體規格（處理器等級、記憶體、儲存容量、螢幕尺寸／解析度／更新率、重量、品牌）預測售價，再把「實際售價」與「只看規格的預估價」相比，找出**售價高於／低於規格**的機型，畫成市場定位圖，並估計品牌溢價。手機另以 K-means 只用規格切出市場區隔。
+## 五個主題
 
-兩份資料都是公開的原始檔。文字規格、空白、重複列與命名不一致都來自原檔，沒有人為注入雜訊。
+| 主題 | 方法 | 資料 | 主要結果（比較基準） |
+|---|---|---|---|
+| 一、筆電價格預測 | 迴歸 | Kaggle *Laptop Price*，1,303 筆 | 誤差中位數 12.6%（猜平均 36.1%） |
+| 二、手機價格預測與分群 | 迴歸、K-means | Kaggle *Real World Smartphone's Dataset*，980 筆 | 誤差中位數 12.1%（猜平均 53.6%），分 3 群 |
+| 三、共享單車租借量預測 | 迴歸 | UCI *Bike Sharing*，17,379 筆 | RMSE 52.4、R² 0.91（猜平均 RMSE 176.9） |
+| 四、網購訪客會不會下單 | KNN 分類 | UCI *Online Shoppers Purchasing Intention*，12,330 筆 | F1 0.43（Logistic 迴歸 0.52，全部猜不買 0） |
+| 五、批發客戶分群 | K-means | UCI *Wholesale Customers*，440 筆 | 分 2 群，silhouette 0.29 |
 
-> 舊版（Ames 房價 × Adult 收入）完整保存在 git tag `v2-ames-adult`，本機另有備份 `.archive/v2_ames_adult/`。
+## 執行方式
 
-## 主題三～五
-
-| 主題 | 方法 | 資料（UCI，原始檔在 `data/raw/`） |
-|---|---|---|
-| 三、共享單車租借量預測 | 迴歸 | Bike Sharing |
-| 四、網購訪客會不會下單 | KNN 分類 | Online Shoppers Purchasing Intention |
-| 五、批發客戶分群 | K-means | Wholesale Customers |
-
-程式在 `src/extra_topics.py`（分析）與 `src/extra_docs.py`（報告與簡報），結果在 `outputs/extra_results.json`。下方其餘章節說明主題一、二（筆電與手機定價）。
-
-## 快速開始
-
-需要 Python 3.11 以上。只有首次安裝套件需要網路；**原始資料已附在 `data/raw/`**，之後可以離線重跑。
+需要 Python 3.11 以上。只有第一次安裝套件需要網路；原始資料已附在 `data/raw/`。
 
 | 系統 | 指令 |
 |---|---|
-| macOS／Linux | `./run_all.sh` |
 | Windows PowerShell | `.\run_all.ps1` |
-| Windows cmd（或雙擊） | `run_all.bat` |
+| Windows 命令提示字元（或雙擊） | `run_all.bat` |
+| macOS／Linux | `./run_all.sh` |
 
 手動執行：
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-python -m pip install -r requirements.txt
-python run_all.py              # 完整重跑：分析 → 文件 → Excel → PDF → 驗證 → ZIP
-python run_all.py --skip-pdf   # 沒有 LibreOffice 時
-python run_all.py --documents-only
+python -m venv .venv
+source .venv/bin/activate          # Windows：.venv\Scripts\activate
+pip install -r requirements.txt    # 要用相同版本可改裝 requirements-lock.txt
+python run_all.py                  # 分析 → 報告與簡報 → 驗證 → 打包
+python run_all.py --documents-only # 只重做報告與簡報
 ```
 
-在 4 核 ARM（Raspberry Pi）上完整執行約 3–4 分鐘。
+加上 `--skip-pdf` 可略過 PDF；沒有安裝 LibreOffice 時也會自動略過。
 
-## 資料
+## 資料整理與切分
 
-| | 筆電 `laptop_price.csv` | 手機 `smartphones.csv` |
+| 主題 | 資料整理 | 訓練／測試切分 |
 |---|---|---|
-| 來源 | Kaggle *Laptop Price*（Muhammet Varlı），原始 13 欄版本 | Kaggle *Real World Smartphone's Dataset*（Abhijit Dahatonde） |
-| 規模 | 1,303 筆；去重後 1,275 | 980 筆 |
-| 價格 | EUR（約 2017–18 年歐洲零售價） | INR（約 2023 年印度市場價） |
-| 下載紀錄 | `data/raw/downloads.json`（網址、SHA-256，筆電另經第二個鏡像比對內容一致） | 同左 |
+| 筆電 | 移除重複 28 筆；`8GB`、`1.37kg`、儲存與 CPU 字串轉成數值 | 同一產品線只出現在其中一邊 |
+| 手機 | 沒有快充的空白瓦數補 0；解析度寬高顛倒修正；晶片名稱合併 | 同一產品線只出現在其中一邊 |
+| 單車 | 移除加起來就是答案的 `casual`、`registered`；濕度 0 視為缺值 | 以整天為單位 |
+| 網購 | 移除重複 125 筆；類別欄位做 one-hot | 分層抽樣 |
+| 批發 | 金額取 log 後標準化；通路與地區不放入分群 | 分群沒有標準答案，不切分 |
 
-兩份資料的年份與幣別不同，因此分開建模，不直接比價。
+補值與標準化只用訓練資料學習。
 
-## 真實清理了什麼？
+## 主題一、二的延伸分析
 
-| 問題 | 筆電 | 手機 |
-|---|---|---|
-| 文字規格 | `8GB`、`1.37kg`、`128GB SSD +  1TB HDD`、螢幕字串、CPU／GPU 名稱 → 數值與等級；7 個欄位解析失敗 0 筆 | 已為數值 |
-| 重複 | 檔尾 14 款機型被重複收錄，移除 28 筆完全相同列（含價格） | 無完全重複 |
-| 名稱變體 | 50 筆：`GTX 960<U+039C>`（希臘字母 Μ 的轉義殘留）、誤標 `GTX 940MX/930MX`、`GTX1080`、尾端空白、`Mac OS X`／`macOS`、`Portégé`／`Portege` | 31 筆晶片名稱合併（`tiger`／`spreadtrum`／`sc9863a` → unisoc） |
-| 空白語意 | — | 快充瓦數空白且標示「無快充」→ 0 W（143）；有快充但瓦數不明 → 缺值（68） |
-| 格式錯置 | — | 39 支解析度寬高對調 → 統一為長邊／短邊 |
-| 非規格欄 | `Product` 只作分組與標示 | `avg_rating` 不是硬體規格，排除 |
-
-每筆重大異動都記在 `outputs/tables/*_cleaning_events.csv`，`deliverables/資料清理前後對照.xlsx` 可篩選查看。
-
-## 研究設計
-
-- **依產品線切分**：同一產品線常有多種配置，價格高度相關。以「品牌＋產品名（去括號配置）」為群組，GroupShuffleSplit 留出 20% 產品線測試，GroupKFold 五折選模。對照實驗顯示，隨機 KFold 的誤差明顯偏低（筆電 0.193 vs 0.216），也就是隨機切分會過度樂觀。
-- **目標**：log(價格)；選模指標為 log 價格 RMSE（≈ 相對誤差），另報 MdAPE、±20% 命中率、幣值 MAE。
-- **模型**：平均值基準、Ridge（α）、KNN（k、權重）、隨機森林（葉節點、特徵比例）；所有補值、標準化、one-hot 只在訓練折內學。
-- **消融**（每次只改一個因素）：清理政策（原始字串／只解析單位／完整解析；手機為通用／語意）、特徵縮放、切分方式、有無品牌。
-- **市場定位**：同一演算法、**不含品牌**的規格模型，以 GroupKFold 對全部機型做跨折預估，溢價％ = 實際 ÷ 規格預估 − 1；品牌溢價為中位數，附 bootstrap 95% 區間。
-- **K-means**：手機只用 9 個核心規格（不含價格與品牌），比較 k=2…7。k=2 只把 4G 和 5G 分開，所以依預先宣告的規則，在 k≥3 中取 silhouette 最高者（k=3）。
-
-## 主要結果（`outputs/results.json`）
+用不含品牌的規格模型估價，再和實際售價比較，找出售價偏高或偏低的機型。
 
 | | 筆電 | 手機 |
 |---|---|---|
-| CV 選出 | 隨機森林 | 隨機森林 |
-| 留出測試 MdAPE | 12.6% | 12.1% |
-| 誤差 ±20% 內 | 69% | 72% |
-| 高於規格 ≥25% | 214 款（HP EliteBook／ZBook 等商務、工作站線） | 144 支（Vertu、Signature、Porsche Design 等奢華版） |
-| 低於規格 ≥20% | 141 款 | 117 支（Pixel 2 XL、Poco F1 等舊旗艦） |
+| 預測誤差在 ±20% 內 | 69% | 72% |
+| 售價高於規格估價 25% 以上 | 214 款 | 144 支 |
+| 售價低於規格估價 20% 以上 | 141 款 | 117 支 |
 
-手機 K-means 三個區隔的中位價為 INR 9,589／16,592／34,999。分群時沒有使用價格，但區隔可解釋約 48% 的 log 價格變異。
+手機另用 9 個規格做 K-means（不含價格與品牌），三群的價格中位數為 INR 9,589／16,592／34,999。
 
-**誠實呈現**：
-- 筆電清理政策在 CV 上「完整解析」最佳，但在測試集上「只解析單位」較低，差距在折間誤差內。
-- 移除品牌對誤差影響很小，表示大部分價格可由規格解釋。
-- 手機留出集抽到 Vertu 等極端案例，因此測試誤差高於 CV。
-- 手機的 iOS／晶片類別會透露品牌，所以品牌溢價估計偏保守。
+## 繳交內容與產生的檔案
 
-## 產生的檔案
+| 位置 | 內容 |
+|---|---|
+| `deliverables/期末專題報告.docx` | 書面報告 |
+| `deliverables/期末專題簡報.pptx` | 簡報 19 頁，含備忘稿 |
+| `deliverables/簡報講稿.md` | 講稿 |
+| `deliverables/資料清理前後對照.xlsx` | 逐筆清理紀錄 |
+| `outputs/` | 圖表、結果表與模型 |
 
-- `deliverables/期末專題報告.docx`／`.pdf`：30 節，約 35 頁。
-- `deliverables/期末專題簡報.pptx`／`.pdf`：19 頁，含講者備忘稿；另有 `簡報講稿.md`。
-- `deliverables/資料清理前後對照.xlsx`：11 個工作表，包含清理事件、解析稽核、消融、市場定位、品牌溢價與區隔。
-- `outputs/figures/`：27 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：21 項驗證。
+`deliverables/` 與 `outputs/` 由程式產生，沒有放在版本控制中。
 
-## 用保存的模型預測新 CSV
+## 程式結構
 
-CSV 使用與原始檔相同的欄位與格式（例如 `Ram=8GB`、`Weight=1.37kg`）；可額外附 `price`、`product`／`model`、`row_id`。
+```text
+run_all.py               一鍵重現
+src/
+  preprocessing.py       主題一、二：規格字串解析與前處理
+  datasets.py            主題一、二：讀檔、清理紀錄、切分
+  analysis.py            主題一、二：模型、比較、分群、圖表
+  extra_topics.py        主題三～五的分析
+  documents.py           Word 報告
+  extra_docs.py          主題三～五的報告章節
+  layout.py              報告版面
+  slides.py              簡報
+  predict.py             用訓練好的模型預測新資料
+  verify.py              自動檢查結果是否一致
+  assets/                簡報背景圖
+data/raw/                原始資料與下載紀錄
+```
+
+## 預測新資料
+
+CSV 欄位與格式需和原始檔相同。
 
 ```bash
 python src/predict.py --task laptop        --input data/examples/laptop_new.csv --output out/laptop_price.csv
-python src/predict.py --task laptop-value  --input data/examples/laptop_new.csv --output out/laptop_value.csv   # 規格預估價與溢價％
 python src/predict.py --task phone         --input data/examples/phone_new.csv  --output out/phone_price.csv
-python src/predict.py --task phone-value   --input data/examples/phone_new.csv  --output out/phone_value.csv
 python src/predict.py --task phone-segment --input data/examples/phone_new.csv  --output out/phone_segment.csv  # 0=入門 1=中階 2=高階
 ```
 
-## 檔案結構
-
-```text
-run_all.py / .sh / .ps1 / .bat   一鍵重現
-src/
-  preprocessing.py   規格字串解析、語意規則、訓練折內 Pipeline
-  datasets.py        讀原檔、清理事件紀錄、產品線分組切分
-  analysis.py        模型、消融、市場定位、品牌溢價、K-means、圖表
-  layout.py / documents.py   Word／PPT 與講稿
-  predict.py         CSV 推論
-  verify.py          21 項驗證
-data/raw/            原始 CSV 與 downloads.json（唯一納入版本控制的資料）
-```
+`--task` 也可用 `laptop-value`、`phone-value`，輸出規格估價與溢價百分比。
 
 ## 限制
 
-- 筆電與手機的年份、幣別不同，結果也不代表今日行情。
-- 發表日期、促銷、保固、材質不在資料中，所以溢價殘差也包含這些因素。
-- 手機資料可能收錄傳聞或預估價機型，例如 iPhone 7s。
-- 處理器等級是預先設定的粗分類，不是跑分。
-- 沒有做巢狀 CV。
+- 筆電（約 2017–18 年歐元價格）與手機（約 2023 年盧比價格）年份和幣別不同，分開建模，也不代表今日行情。
+- 促銷、保固、材質等資料中沒有，價格差異也包含這些因素。
+- 網購主題很依賴 `PageValues` 欄位，拿掉後 F1 只剩 0.02。
+- 批發客戶兩群的界線不清楚。
+- 圖表與分數由程式實際產生；相關性不代表因果。
 
-## 來源
+## 資料來源
 
-- Muhammet Varlı, *Laptop Price*, Kaggle. https://www.kaggle.com/datasets/muhammetvarli/laptop-price
-- Abhijit Dahatonde, *Real World Smartphone's Dataset*, Kaggle. https://www.kaggle.com/datasets/abhijitdahatonde/real-world-smartphones-dataset
-- [scikit-learn：避免資料洩漏](https://scikit-learn.org/stable/common_pitfalls.html)、[交叉驗證](https://scikit-learn.org/stable/modules/cross_validation.html)、[分群](https://scikit-learn.org/stable/modules/clustering.html)
+- [Laptop Price](https://www.kaggle.com/datasets/muhammetvarli/laptop-price)（Muhammet Varlı，Kaggle）
+- [Real World Smartphone's Dataset](https://www.kaggle.com/datasets/abhijitdahatonde/real-world-smartphones-dataset)（Abhijit Dahatonde，Kaggle）
+- [Bike Sharing](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset)、[Online Shoppers Purchasing Intention](https://archive.ics.uci.edu/dataset/468/online+shoppers+purchasing+intention+dataset)、[Wholesale Customers](https://archive.ics.uci.edu/dataset/292/wholesale+customers)（UCI Machine Learning Repository）
 
-資料授權以 Kaggle 原頁面標示為準，本專題僅作課堂研究用途。圖表與分數均由隨附程式實際產生；相關性、重要性與溢價不代表因果。
+下載網址與檔案 SHA-256 記錄在 `data/raw/downloads.json`。

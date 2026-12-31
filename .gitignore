@@ -64,8 +64,8 @@ Desktop.ini
 /SHA256SUMS.json
 *.zip
 
-# 舊版備份（Diabetes／Wine、Ames／Adult）
+# 本機備份
 /.archive/
 
-# 簡報產生器需要的背景與程式碼截圖
+# 簡報產生器需要的背景圖
 !/src/assets/*.png

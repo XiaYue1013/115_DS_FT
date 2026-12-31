@@ -59,7 +59,7 @@ def package():
     files=[]
     for folder in ['src','data','outputs','deliverables']:
         files.extend(p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts and 'previews' not in p.parts)
-    files.extend(ROOT/name for name in ['README.md','requirements.txt','requirements-lock.txt','run_all.py','run_all.sh','run_all.bat','run_all.ps1','HANDOFF.md','readme.pptx','.gitignore'] if (ROOT/name).exists())
+    files.extend(ROOT/name for name in ['README.md','requirements.txt','requirements-lock.txt','run_all.py','run_all.sh','run_all.bat','run_all.ps1','.gitignore'] if (ROOT/name).exists())
     files=sorted(files);manifest={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     sums=ROOT/'SHA256SUMS.json';sums.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
     archive=ROOT/'期末專題完整繳交.zip'
