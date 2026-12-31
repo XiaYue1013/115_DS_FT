@@ -6,6 +6,16 @@
 
 > 舊版（Ames 房價 × Adult 收入）完整保存在 git tag `v2-ames-adult`，本機另有備份 `.archive/v2_ames_adult/`。
 
+## 主題三～五
+
+| 主題 | 方法 | 資料（UCI，原始檔在 `data/raw/`） |
+|---|---|---|
+| 三、共享單車租借量預測 | 迴歸 | Bike Sharing |
+| 四、網購訪客會不會下單 | KNN 分類 | Online Shoppers Purchasing Intention |
+| 五、批發客戶分群 | K-means | Wholesale Customers |
+
+程式在 `src/extra_topics.py`（分析）與 `src/extra_docs.py`（報告與簡報），結果在 `outputs/extra_results.json`。下方其餘章節說明主題一、二（筆電與手機定價）。
+
 ## 快速開始
 
 需要 Python 3.11 以上。只有首次安裝套件需要網路；**原始資料已附在 `data/raw/`**，之後可以離線重跑。
@@ -81,11 +91,10 @@ python run_all.py --documents-only
 
 ## 產生的檔案
 
-- `deliverables/期末專題報告.docx`／`.pdf`：21 節，約 26 頁。
-- `deliverables/期末專題簡報.pptx`／`.pdf`：24 頁，含逐頁講者備忘稿；另有 `簡報講稿.md`。
-- `deliverables/期末專題簡報_上台版.pptx`／`.pdf`：9 頁，約 8 分鐘；另有 `上台版講稿.md`。
+- `deliverables/期末專題報告.docx`／`.pdf`：30 節，約 35 頁。
+- `deliverables/期末專題簡報.pptx`／`.pdf`：19 頁，含講者備忘稿；另有 `簡報講稿.md`。
 - `deliverables/資料清理前後對照.xlsx`：11 個工作表，包含清理事件、解析稽核、消融、市場定位、品牌溢價與區隔。
-- `outputs/figures/`：18 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：21 項驗證。
+- `outputs/figures/`：27 張圖（PNG＋SVG）；`outputs/tables/`：所有 CSV；`outputs/verification.json`：22 項驗證。
 
 ## 用保存的模型預測新 CSV
 
@@ -109,7 +118,7 @@ src/
   analysis.py        模型、消融、市場定位、品牌溢價、K-means、圖表
   layout.py / documents.py   Word／PPT 與講稿
   predict.py         CSV 推論
-  verify.py          21 項驗證
+  verify.py          22 項驗證
 data/raw/            原始 CSV 與 downloads.json（唯一納入版本控制的資料）
 ```
 

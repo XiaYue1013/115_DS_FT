@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import pandas as pd
-from layout import Report,Deck,INK,TEAL,GRAY,WHITE,BLUE,ORANGE
+import extra_docs
+import slides
+from layout import Report,INK,TEAL,GRAY,WHITE,BLUE,ORANGE
 
 ROOT=Path(__file__).resolve().parents[1];TAB=ROOT/'outputs'/'tables';DEL=ROOT/'deliverables'
 SOURCES=[
@@ -105,6 +107,8 @@ def report(r):
     a=L['positioning_counts'];b=P['positioning_counts']
     d.p(f"以「不含品牌」的規格模型做跨折預估後：筆電有 {a.get('Priced above specs (>= +25%)',0)} 款售價高出規格預估 25% 以上、{a.get('Priced below specs (<= -20%)',0)} 款低 20% 以上；手機分別為 {b.get('Priced above specs (>= +25%)',0)} 與 {b.get('Priced below specs (<= -20%)',0)} 款。另以 K-means 只用規格（不含價格與品牌）將手機分成 {cl['selected_k']} 個市場區隔。")
     d.table(['研究問題','可檢驗方式'],[['規格能預測多少價格？','產品線分組 CV 選模，留出產品線測試；報告 log RMSE、MdAPE、±20% 命中率。'],['哪些機型「貴得超出規格」或「便宜得划算」？','不含品牌的規格模型，以跨折預估價計算溢價％，畫市場定位圖。'],['品牌在規格之外加價多少？','同規格模型殘差依品牌取中位數，附 bootstrap 95% 區間。'],['清理與縮放真的有用嗎？','固定模型，只改清理政策、縮放與切分方式做消融。'],['手機市場可分成哪些規格區隔？','K-means 只用 9 個核心規格，silhouette 選 k，再看各區價格。']])
+
+    d.p('本報告共五個主題：筆電定價（主題一）、手機定價（主題二）、共享單車租借量（主題三，迴歸）、網購成交（主題四，KNN）、批發客戶分群（主題五，K-means）。第 01–19 節為主題一、二，第 20–28 節為主題三至五。')
 
     d.page('02  整體流程與避免資料洩漏')
     d.p('原始檔 → 保留列號 → 規格字串解析與命名正規化 → 移除完全重複列 → 依「品牌＋產品線」分組切分 80/20 → 每折內補值、縮放、one-hot → GroupKFold 選參數 → 全訓練重訓 → 一次留出測試 → 規格模型跨折預估 → 市場定位與品牌溢價。')
@@ -236,12 +240,13 @@ def report(r):
     d.p(f"特徵：{', '.join(cl['features'])}；log1p → 中位數補值 → 標準化。比較 k=2…7，k=2 的 silhouette 最高（{cl['silhouette_k2']:.3f}），但只把市場分成 4G／5G 兩類；依事先宣告的規則在 k ≥ 3 中取 silhouette 最高，得 k = {cl['selected_k']}（silhouette {cl['silhouette']:.3f}）。區隔依中位價排序為入門、中階、高階。")
     d.p(f"分群完全沒有使用價格，但各區價格明顯分層；區隔可解釋約 {cl['price_eta_squared']:.0%} 的 log 價格變異（η²）。這說明規格本身就形成市場分層，但同一區隔內的價格仍有相當差異，需要迴歸模型與品牌來細分。分群為描述性分析，fit 於全部手機，不作為預測模型的輸入。")
 
-    d.page('20  研究限制與結論')
+    extra_docs.report_sections(d)
+    d.page('29  研究限制與結論')
     d.table(['議題','可支持的結論與界線'],[['時間與幣別','筆電約 2017–18 年歐元、手機約 2023 年印度盧比；兩者不可直接比價，也不代表今日行情。'],['未觀測變因','發表日期、促銷、保固、材質、通路都不在資料中；溢價殘差包含這些因素。'],['品牌代理','手機的 OS 與晶片系列會透露品牌，品牌溢價估計偏保守。'],['資料可信度','手機資料可能包含傳聞或預估價機型（如 iPhone 7s），無法逐筆查證。'],['處理器等級','序位規則為研究者預先設定的粗分類，不是跑分；另保留系列與時脈供模型修正。'],['選模偏差','未做巢狀 CV；留出測試為單次分組切分，產品線組成會影響分數。'],['分群','silhouette 偏低（約 0.3），區隔邊界並不清晰；群集是描述工具，不是自然類別。']])
     d.p('結論：一、規格字串必須先解析成可比較的數值，並統一名稱變體，模型才可能外推到新機型。二、同款多配置的資料必須依產品線切分，否則誤差會被低估。三、規格可解釋大部分價格，殘差則形成有用的市場定位：商務筆電與奢華手機售價遠高於規格，舊旗艦與部分品牌則以規格而言較划算。')
     d.p('後續方向：加入發表日期與跑分資料、做巢狀或重複分組 CV、以分位數迴歸估計合理價格區間。這些尚未執行。')
 
-    d.page('21  重現、檔案與參考資料')
+    d.page('30  重現、檔案與參考資料')
     d.p('建立 Python 3.11+ 虛擬環境後：')
     d.p('python -m pip install -r requirements.txt\npython run_all.py')
     d.p('原始檔已隨附於 data/raw/，並以 downloads.json 記錄來源網址與 SHA-256；重跑不需連網。run_all.py 依序完成分析、文件、推論範例、清理 Excel、可用時轉 PDF、驗證與 ZIP。舊版（Ames／Adult）保存在 GitHub 的 git tag v2-ames-adult。')
@@ -252,159 +257,13 @@ def report(r):
         for run in p.runs:run.font.size=__import__('docx').shared.Pt(8)
     d.p('資料授權以 Kaggle 原頁面標示為準；本專題僅作課堂研究用途並保留原檔與出處。所有圖表由本專題程式繪製。')
     d.save()
-    return 21
-
-
-def slides(r):
-    L=r['laptop'];P=r['phone'];ql=L['audit'];qp=P['audit'];wl=winner(L);wp=winner(P);cl=P['clustering'];p=Deck()
-    def slide(title,section,note):return p.slide(title,section,note)
-    def image_slide(title,section,figure,note,foot):
-        s=slide(title,section,note);p.pic(s,figure,.85,1.95,11.65,3.85);p.text(s,1,6.02,11.1,.65,foot,18,GRAY);return s
-    s=p.slide('科技產品規格與定價關係預測','cover','這次專題的問題是：硬體規格能解釋多少售價？我用筆電和手機兩份真實規格表，先把文字規格清理成可計算的特徵，再用迴歸和 KNN 預測價格，最後比較實際售價和規格預估價，找出貴得超出規格、或便宜得划算的機型，畫成市場定位圖。手機另外用 K-means 做規格市場區隔。',True)
-    p.text(s,.95,.95,11.5,.45,'MACHINE LEARNING FINAL PROJECT  /  SPECS → PRICE',15,'7FD3C8',True)
-    p.text(s,.95,2,11.7,1.7,'科技產品規格\n與定價關係預測',43,WHITE,True)
-    p.text(s,1,4.25,11,1.1,'筆電 × 智慧型手機\n規格預估價・性價比殘差・市場定位圖',22,'C8D8E2')
-    p.rect(s,1,5.9,10.8,.6,TEAL,radius=True);p.text(s,1.2,6.03,10.3,.3,'RIDGE  /  KNN  /  RANDOM FOREST  /  K-MEANS',16,WHITE,True)
-
-    s=slide('三個研究問題','01 / research questions','第一，規格能預測多少價格。第二，哪些機型的實際售價明顯高於或低於規格預估價。第三，品牌在規格之外加了多少價。為了讓答案可信，切分以產品線為單位，清理與縮放也都用固定模型做對照實驗。')
-    p.bullets(s,1,2,11.4,[('01｜規格能預測多少價格？','處理器等級、記憶體、儲存、螢幕、重量、品牌 → log(價格)。'),('02｜誰的售價偏離規格？','不含品牌的規格模型 → 溢價％ → 市場定位圖。'),('03｜品牌加價多少？清理有沒有用？','品牌溢價＋bootstrap 區間；清理、縮放、切分逐一消融。')],23,1.43)
-
-    s=slide('兩份真實資料，兩種「髒」法','02 / datasets','筆電資料一千三百多筆，幾乎沒有空白，但所有關鍵規格都是文字字串，例如 8GB、1.37kg、128GB SSD 加 1TB HDD。手機資料九百八十筆，欄位是數值，但有三百多個空白，意義不一樣。兩份資料價格單位不同，所以分開建模，不直接比價。')
-    p.table(s,.85,2,11.65,['項目','筆電 Laptop Price','手機 Smartphones'],[['筆數',f"{count(ql['raw_rows'])}（去重後 {count(ql['rows_after_dedup'])}）",count(qp['raw_rows'])],['價格',f"EUR {ql['price_min']:,.0f} – {ql['price_max']:,.0f}",f"INR {qp['price_min']:,.0f} – {qp['price_max']:,.0f}"],['主要問題','規格全是字串；名稱變體；重複列','空白語意不同；解析度直橫不一'],['切分單位',f"{ql['product_groups']} 條產品線",f"{qp['product_groups']} 個基本機型"]],col_widths=[2.2,4.72,4.73],row_h=.72,size=18)
-    p.text(s,1,5.85,11.1,.6,'來源：Kaggle Laptop Price（Muhammet Varlı）；Real World Smartphones（Abhijit Dahatonde）。',13,GRAY)
-
-    s=slide('先定規則與切分，再學補值與縮放','03 / design','清理分成兩類。規格字串解析、名稱統一、無快充等於零瓦，這些是逐列固定規則，不看價格。中位數、標準化、one-hot 字典則只在每個訓練折內學。切分以產品線為單位，同款不同配置不會同時出現在訓練與測試。')
-    p.table(s,.85,2,11.65,['固定規則（逐列）','每折訓練才估計'],[['8GB、1.37kg、SSD+HDD 字串 → 數值','中位數補值'],['CPU／GPU 名稱 → 系列與等級','StandardScaler 均值與標準差'],['無快充空白 → 0 W；解析度直橫統一','One-hot 類別字典'],['移除完全重複的爬取列','模型參數、K-means 群心']],col_widths=[5.82,5.83],row_h=.72,size=19)
-    p.text(s,1,5.95,11,.55,'目標取 log(價格)；選模指標 = log 價格 RMSE（≈ 相對誤差）。',19,TEAL,True)
-
-    s=p.slide('主題一：筆電','laptop','第一個主題是筆電。這份資料的難點是規格都是文字，模型沒辦法直接比較 8GB 和 16GB 誰大，所以第一步是把字串解析成數值。',True)
-    p.text(s,1,1,11,.5,'TOPIC 01  /  LAPTOP PRICE',16,'7FD3C8',True)
-    p.text(s,1,2.1,11.5,1.6,'「8GB」不是數字，\n「GTX 960<U+039C>」其實是 960M。',35,WHITE,True)
-    p.text(s,1,4.65,11,1,f"{count(ql['raw_rows'])} 筆 × 10 個原始欄位 → {L['feature_counts']['numeric']} 數值＋{L['feature_counts']['categorical']} 類別特徵",23,'C8D8E2')
-
-    image_slide('把規格字串解析成可計算的特徵','laptop / parsing','laptop_cleaning','左邊是逐筆記錄的清理事件，包括二十八筆重複列和各種名稱變體。中間比較原始字串種類和解析後的數值組合，例如 GPU 有一百一十種寫法，整理成品牌和五個等級。右邊是價格分布，右偏明顯，所以模型用 log 價格。七個欄位全部解析成功，沒有失敗。',f"7 個規格欄位解析失敗 {ql['parse_failures']} 筆；移除完全重複 {ql['duplicate_rows_removed']} 筆；名稱變體 {ql['name_variant_events']} 筆。")
-
-    s=slide('名稱變體：看起來一樣，電腦看不一樣','laptop / name variants','這些是真實出現在原檔的問題。GTX 九六零後面接著一串 U+039C 轉義碼，那是希臘字母 M 在轉檔時壞掉的殘留，實際上就是 960M。GTX 九四零 MX 根本不存在，應該是入門的 GeForce 九四零 MX，如果不修正會被歸到遊戲顯卡。Mac OS X 和 macOS 也要合併。')
-    ev=read('laptop_cleaning_events')
-    ex=[(k,*example(ev,k)) for k in ['gpu_escaped_unicode','gpu_mislabelled_gtx','gpu_name_variant','cpu_name_variant','os_label_merge']]
-    p.table(s,.85,2,11.65,['規則','原值','處理後'],[list(z) for z in ex],col_widths=[3.2,4.4,4.05],row_h=.66,size=15)
-    p.text(s,1,6.1,11,.5,'14 款機型各出現三次（含價格完全相同）→ 保留第一筆，移除 28 筆。',17,TEAL,True)
-
-    s=slide('依產品線切分：避免同款不同配置洩漏','laptop / grouped split','同一款 EliteBook 有很多配置，價格很接近。如果隨機切分，模型等於在測試時看過幾乎一樣的機器。我用品牌加產品名當群組，留出百分之二十產品線當測試。右邊實驗顯示，隨機 KFold 的誤差明顯偏低，這就是洩漏造成的樂觀。')
-    p.card(s,.85,1.95,3.65,count(ql['n_train']),f"訓練（{ql['train_groups']} 條產品線）");p.card(s,4.84,1.95,3.65,count(ql['n_test']),f"留出測試（{ql['test_groups']} 條產品線）")
-    sp=L['split_ablation'];p.card(s,8.83,1.95,3.65,f"{sp[0]['cv_rmse_log']:.3f} vs {sp[1]['cv_rmse_log']:.3f}",'隨機 KFold vs 分組 CV',ORANGE)
-    p.bullets(s,1,3.65,11.2,[('分組鍵 = 品牌 + 產品名（去重音、去括號配置）','Portégé 與 Portege 視為同一產品線。'),('同一群組只會在訓練或測試其中一邊','CV 也用 GroupKFold，五折內同樣不跨組。')],20,1.12)
-
-    image_slide('處理器等級、記憶體與 SSD 最相關','laptop / correlation','laptop_correlation','相關矩陣只用訓練資料。處理器等級和 log 價格的相關最高，接著是記憶體和 SSD。HDD 容量反而是負相關，因為大容量傳統硬碟多半出現在入門機。解析度寬和高幾乎完全共線，所以線性模型需要正則化。','r：'+'、'.join(f"{k} {v:.2f}" for k,v in list(L['top_correlations'].items())[:4])+'；相關不等於因果。')
-
-    s=slide('特徵縮放：單位差上千倍','laptop / scaling','重量是一到四公斤，儲存容量可以到兩千 GB。沒有縮放的話，KNN 的距離幾乎只由儲存容量和解析度這類大數字決定，重量和時脈形同被忽略。標準化以訓練資料的平均和標準差，把每個特徵變成平均零、標準差一。下表是實際數字。')
-    sc=read('laptop_scaling')
-    sc=sc[sc.feature.isin(['weight_kg','ram_gb','ssd_gb','hdd_gb','res_width','ppi','cpu_ghz'])]
-    p.table(s,.85,2,11.65,['特徵','縮放前平均','縮放前標準差','縮放後平均','縮放後標準差'],[[z.feature,f(float(z.before_mean),1),f(float(z.before_sd),1),f(float(z.after_mean),2),f(float(z.after_sd),2)] for z in sc.itertuples()],col_widths=[3,2.17,2.16,2.16,2.16],row_h=.52,size=16)
-    s2=L['scale_ablation'];p.text(s,1,6.2,11,.45,f"KNN 不縮放 CV {s2[0]['cv_rmse_log']:.3f} → 標準化 {s2[1]['cv_rmse_log']:.3f}（越低越好）",19,TEAL,True)
-
-    s=slide('模型比較：CV 選模，留出產品線測試','laptop / models','四個模型都用同一套前處理。平均值基準只猜幾何平均價。Ridge、KNN、隨機森林各自在預定範圍內調參，以分組 CV 的 log RMSE 選模。表中 MdAPE 是誤差百分比的中位數，正負百分之二十內是命中率。'+selection_note(L))
-    p.table(s,.85,1.95,11.65,['模型','CV RMSE(log)','測試 RMSE(log)','MdAPE','±20% 內'],[[zh(z['model']),f"{z['cv_rmse_log']:.3f}",f(z['test_rmse_log']),f"{z['test_mdape']:.1%}",f"{z['test_within_20pct']:.0%}"] for z in L['metrics']],col_widths=[3.25,2.1,2.1,2.1,2.1],row_h=.66,size=18)
-    p.text(s,1,5.55,11,.9,f"CV 選出：{zh(L['selected_model'])}　測試 MdAPE {wl['test_mdape']:.1%}、MAE EUR {wl['test_mae']:,.0f}\n相對基準 log RMSE 降低 {L['baseline_improvement_pct']:.0f}%",20,TEAL,True)
-
-    image_slide('消融：每次只改一個因素','laptop / ablation','laptop_ablation','左上固定 Ridge 只換清理政策；右上固定 KNN 只換有沒有縮放；左下同一模型比較隨機和分組 CV；右下比較有沒有品牌。'+policy_note('laptop',L)+brand_note('laptop',L),'縮放與分組切分效果明顯；清理政策差距在折間誤差內，照實呈現。')
-
-    image_slide('市場定位圖：誰的售價偏離規格？','laptop / positioning','laptop_positioning','這張是本專題的核心。橫軸是不含品牌的規格預估價，每台機器的估價都來自沒看過它產品線的模型；縱軸是實際售價。在綠色帶內代表價格大致符合規格。左上方紅字是貴得超出規格的機型，多為 HP EliteBook、ZBook 這類商務和工作站產品線；右下方藍字是以規格而言很划算的機型。',f"高於規格 25% 以上：{L['positioning_counts'].get('Priced above specs (>= +25%)',0)} 款；低於 20% 以上：{L['positioning_counts'].get('Priced below specs (<= -20%)',0)} 款。")
-
-    s=slide('品牌與機種類型的溢價','laptop / premium','左圖是各品牌相對規格預估價的中位溢價和 bootstrap 區間，區間跨過零的品牌不能說有系統性溢價。右表看機種類型，工作站與 Ultrabook 的中位溢價最高。這些溢價可能來自保固、耐用認證、企業通路，但資料中沒有這些欄位，所以是推論。')
-    p.pic(s,'laptop_brand_premium',.85,1.95,6.3,4.4)
-    tp=typename_premium()
-    p.table(s,7.35,1.95,5.1,['類型','n','中位溢價'],[[a,b,c] for a,b,c,_ in tp],col_widths=[2.5,1.0,1.6],row_h=.55,size=14)
-    hi,lo=premium_text('laptop',L,2);p.text(s,7.4,6.0,5,.4,f"最高：{hi}\n最低：{lo}",13,GRAY)
-
-    s=p.slide('主題二：智慧型手機','phone','第二個主題是手機。這份資料欄位大多已經是數值，問題在空白：同樣是空白，有時代表沒有，有時代表不知道。',True)
-    p.text(s,1,1,11,.5,'TOPIC 02  /  SMARTPHONES',16,'7FD3C8',True)
-    p.text(s,1,2.1,11.5,1.6,'一個空白的快充欄位，\n可能是「沒有快充」，也可能是「不知道幾瓦」。',33,WHITE,True)
-    p.text(s,1,4.65,11,1,f"{count(qp['raw_rows'])} 支手機 × 19 個原始欄位（含更新率、5G、快充）\n迴歸預測＋市場定位＋K-means 區隔",23,'C8D8E2')
-
-    image_slide('空白的語意：沒有 ≠ 未知','phone / cleaning','phone_cleaning',f"快充瓦數有兩百一十一個空白。其中 {qp['fast_charging_zero_w']} 支原始資料標示沒有快充，空白其實就是零瓦；只有 {qp['fast_charging_unknown']} 支有快充但瓦數不明，才是真正的缺值。如果一律用中位數補，等於幫沒有快充的手機補上幾十瓦。另外有 {qp['resolution_swapped_rows']} 支解析度寬高對調，晶片名稱也有 tiger、spreadtrum 等舊名要合併。",f"待補值格數：通用做法 {qp['generic_missing_cells']} → 語意規則 {qp['semantic_missing_cells']}；解析度對調 {qp['resolution_swapped_rows']} 支。")
-
-    s=slide('手機模型結果','phone / models','手機同樣以基本機型分組，同款不同容量放在同一邊。CV 選模後在留出機型上測試。'+selection_note(P)+'測試誤差比 CV 高，主要是留出集抽到了 Vertu 這種奢華機。')
-    p.table(s,.85,1.95,11.65,['模型','CV RMSE(log)','測試 RMSE(log)','MdAPE','±20% 內'],[[zh(z['model']),f"{z['cv_rmse_log']:.3f}",f(z['test_rmse_log']),f"{z['test_mdape']:.1%}",f"{z['test_within_20pct']:.0%}"] for z in P['metrics']],col_widths=[3.25,2.1,2.1,2.1,2.1],row_h=.66,size=18)
-    p.text(s,1,5.55,11,.9,f"CV 選出：{zh(P['selected_model'])}　MdAPE {wp['test_mdape']:.1%}\n排除兩個最大誤差（敏感度）後測試 RMSE(log) {P['test_rmse_log_without_2_largest']:.3f}",20,TEAL,True)
-
-    image_slide('手機消融：清理、縮放、切分、品牌','phone / ablation','phone_ablation',policy_note('phone',P)+'縮放同樣讓 KNN 明顯變好，隨機 KFold 也同樣偏樂觀。'+brand_note('phone',P),'語意清理、縮放與分組切分的方向與筆電一致。')
-
-    image_slide('手機市場定位：奢華版 vs 舊旗艦','phone / positioning','phone_positioning','左上紅字是售價遠高於規格的機型：Vertu、Redmi K20 Pro Signature 這類奢華聯名版，溢價來自材質和品牌，不是硬體。Vivo Y71 和 iPhone 7s 則比較像資料標價問題，後者可能是傳聞機型。右下藍字是遠低於規格的機型，多是 Pixel 2 XL、Poco F1 這類推出已久、價格大幅下修的舊旗艦。資料沒有發表日期，這是模型無法控制的因素。',f"高於規格 25% 以上 {P['positioning_counts'].get('Priced above specs (>= +25%)',0)} 支；低於 20% 以上 {P['positioning_counts'].get('Priced below specs (<= -20%)',0)} 支。")
-
-    hi,lo=premium_text('phone',P)
-    image_slide('品牌溢價：同樣規格，誰比較貴？','phone / brand premium','phone_brand_premium',f'控制規格之後，溢價最高的品牌是 {hi}；最低的是 {lo}，也就是以規格而言最划算。其中區間不含零、比較能確定的是 {significant(P)}。要注意 iOS、Apple A 晶片、Exynos 等欄位本身就透露品牌，所以這些品牌的溢價估計偏保守。',f"最高：{hi}\n最低：{lo}　（iOS／晶片類別會透露品牌，估計偏保守）")
-
-    s=slide('K-means：只用規格切出市場區隔','phone / k-means',f"K-means 只用九個核心規格，完全不用價格和品牌。k 等於二的 silhouette 最高，但只是把 4G 和 5G 分開；依事先規則在 k 至少為三中選最佳，得到 {cl['selected_k']} 群。雖然沒看價格，三群的中位價明顯分層，可解釋約 {cl['price_eta_squared']:.0%} 的 log 價格變異。")
-    p.pic(s,'phone_segments',.85,1.9,11.65,2.85)
-    prof=cl['profile']
-    p.table(s,.85,4.9,11.65,['區隔','n','RAM','更新率','快充','5G','中位價'],[[f"S{int(z['segment'])}",int(z['n']),f"{z['ram_gb']:.0f} GB",f"{z['refresh_hz']:.0f} Hz",f"{z['fast_charging_w']:.0f} W",f"{z['share_5g']:.0%}",f"INR {z['price']:,.0f}"] for z in prof],col_widths=[1.2,1.2,1.6,1.7,1.6,1.4,2.95],row_h=.42,size=14)
-
-    s=slide('研究限制','04 / limitations','結果要放在限制下理解。兩份資料的年份和幣別不同，不能互相比價，也不代表今天的行情。發表日期、促銷、保固、材質都不在資料裡，所以溢價殘差也包含這些因素。手機資料可能收錄傳聞機型。處理器等級是我預先設定的粗分類，不是跑分。')
-    p.bullets(s,1,2,11.4,[('時間與幣別','筆電約 2017–18 年 EUR；手機約 2023 年 INR；不可互比。'),('未觀測變因','發表日期、促銷、保固、材質 → 都在殘差裡。'),('品牌代理與資料可信度','手機 OS／晶片透露品牌；部分機型可能是傳聞價。')],22,1.42)
-
-    s=p.slide('結論：規格決定大部分價格，殘差說出市場故事','conclusion','總結三點。第一，規格字串要先解析、名稱要先統一，模型才能比較和外推。第二，同款多配置的資料一定要依產品線切分，否則誤差被低估。第三，規格能解釋大部分價格，而殘差形成市場定位：商務筆電和奢華手機貴在規格之外，舊旗艦則以規格而言最划算。',True)
-    p.text(s,1,1,11,.45,'TAKEAWAYS',16,'7FD3C8',True);p.text(s,1,2,11.3,1.2,'規格決定大部分價格，\n殘差說出市場定位。',34,WHITE,True)
-    p.text(s,1,3.85,11.1,1.9,f"01  字串解析＋名稱統一，模型才能比較與外推。\n02  依產品線切分；隨機切分會低估誤差。\n03  筆電 MdAPE {wl['test_mdape']:.0%}、手機 {wp['test_mdape']:.0%}；殘差找出溢價與划算機型。",23,'D3E0E7')
-
-    s=slide('完整重現與資料來源','05 / reproducibility','原始檔不修改，並記錄下載網址與 SHA-256。執行 run_all.py 會重新產生清理資料、模型、圖表、Word、PPT 和 Excel，並自動驗證。首次安裝套件之後可以離線重跑。謝謝。')
-    p.rect(s,.9,2.0,5.4,1.6,INK,radius=True);p.text(s,1.1,2.25,5,1.2,'python -m pip install -r requirements.txt\n\npython run_all.py',16,WHITE)
-    for i,(name,url) in enumerate(SOURCES[:2]+SOURCES[3:5]):
-        yy=4.0+i*.62;p.text(s,.95,yy,11.5,.27,name,13,INK,True);p.text(s,.95,yy+.29,11.5,.25,url,10,GRAY)
-    p.text(s,6.7,2.1,5.7,1.6,'data/raw → cleaned → outputs → deliverables\n清理事件、CV、消融、定位表與模型都可追查。',16,GRAY)
-    p.save()
-    return len(p.prs.slides)
-
-
-def stage(r):
-    """Condensed ~8-minute stage deck: one message per slide, large type, timed notes."""
-    L=r['laptop'];P=r['phone'];ql=L['audit'];qp=P['audit'];wl=winner(L);wp=winner(P);cl=P['clustering'];p=Deck()
-    def big(s,x,y,w,num,label,accent=TEAL,h=2.1):
-        p.rect(s,x,y,w,h,WHITE,radius=True);p.text(s,x+.25,y+.25,w-.5,.9,num,44,accent,True);p.text(s,x+.25,y+1.3,w-.5,.7,label,17,GRAY)
-    def figure(title,section,name,note,foot):
-        s=p.slide(title,section,note);p.pic(s,name,.85,1.8,11.65,3.95);p.text(s,1,5.9,11.3,.9,foot,19,TEAL,True);return s
-    s=p.slide('科技產品規格與定價關係預測','cover','各位好，我的題目是科技產品規格與定價的關係。用筆電和手機兩份真實資料，回答一個問題：規格能解釋多少售價？解釋不了的部分，又透露了什麼市場訊息？約八分鐘。（約 20 秒）',True)
-    p.text(s,.95,.95,11.5,.45,'MACHINE LEARNING FINAL PROJECT',15,'7FD3C8',True)
-    p.text(s,.95,2,11.7,1.7,'科技產品規格\n與定價關係預測',46,WHITE,True)
-    p.text(s,1,4.25,11,1.1,'筆電 × 手機｜規格預估價與市場定位',26,'C8D8E2')
-    p.rect(s,1,5.9,10.8,.6,TEAL,radius=True);p.text(s,1.2,6.03,10.3,.3,'8 MIN TALK  /  解析・預測・殘差・定位',16,WHITE,True)
-
-    s=p.slide('兩份資料，兩種髒法','01 / data',f"筆電一千三百多筆，規格全是文字，像 8GB、1.37 公斤、SSD 加 HDD，還有 {ql['duplicate_rows_removed']} 筆重複。手機九百八十筆，問題是空白：快充欄位的空白，大多其實代表沒有快充。（約 45 秒）")
-    big(s,.85,2.0,3.7,count(ql['rows_after_dedup']),f"筆電（去除 {ql['duplicate_rows_removed']} 筆重複）\n歐元標價");big(s,4.82,2.0,3.7,str(ql['name_variant_events']),'筆電名稱變體\n如 GTX 960<U+039C>');big(s,8.79,2.0,3.7,str(qp['fast_charging_zero_w']),'手機快充空白\n其實是「沒有快充」= 0 W')
-    p.text(s,1,4.7,11.3,1.5,'先把規格變成可比較的數字，\n再分辨「沒有」與「不知道」。',24,INK,True)
-
-    s=p.slide('依產品線切分，才不會高估','02 / validation',f"同一款筆電有很多配置，價格很接近。如果隨機切分，等於考試前看過答案。我以產品線分組，測試全是沒看過的產品線。對照實驗中，隨機切分的誤差是 {L['split_ablation'][0]['cv_rmse_log']:.3f}，分組是 {L['split_ablation'][1]['cv_rmse_log']:.3f}，隨機切分明顯過度樂觀。（約 50 秒）")
-    big(s,.85,2.0,5.6,f"{L['split_ablation'][0]['cv_rmse_log']:.3f}",'隨機 KFold 的 CV 誤差（偏樂觀）',ORANGE,2.2);big(s,6.88,2.0,5.6,f"{L['split_ablation'][1]['cv_rmse_log']:.3f}",'依產品線 GroupKFold（較誠實）',TEAL,2.2)
-    p.text(s,1,4.6,11.3,1.9,'補值、縮放只在訓練折內學；\n縮放讓 KNN 誤差 %.3f → %.3f。'%(L['scale_ablation'][0]['cv_rmse_log'],L['scale_ablation'][1]['cv_rmse_log']),24,INK,True)
-
-    s=p.slide('規格能預測大部分價格','03 / results',f"模型比較 Ridge、KNN 和隨機森林，用分組交叉驗證選模，"+(f"兩個主題都選到{zh(L['selected_model'])}。" if L['selected_model']==P['selected_model'] else f"筆電選到{zh(L['selected_model'])}、手機選到{zh(P['selected_model'])}。")+f"在沒看過的產品線上，筆電誤差中位數約 {wl['test_mdape']:.0%}，手機約 {wp['test_mdape']:.0%}，誤差在正負百分之二十以內的比例分別是 {wl['test_within_20pct']:.0%} 和 {wp['test_within_20pct']:.0%}。（約 50 秒）")
-    big(s,.85,2.0,3.7,f"{wl['test_mdape']:.1%}",'筆電 誤差中位數（MdAPE）');big(s,4.82,2.0,3.7,f"{wp['test_mdape']:.1%}",'手機 誤差中位數（MdAPE）');big(s,8.79,2.0,3.7,f"{wl['test_within_20pct']:.0%}",f"筆電 誤差 ±20% 內比例\n（手機 {wp['test_within_20pct']:.0%}）")
-    p.text(s,1,4.7,11.3,1.7,(f"CV 選模：兩主題皆為{zh(L['selected_model'])}\n" if L['selected_model']==P['selected_model'] else f"CV 選模：{zh(L['selected_model'])}（筆電）、{zh(P['selected_model'])}（手機）\n")+f"相對基準 log 誤差降低 {L['baseline_improvement_pct']:.0f}%／{P['baseline_improvement_pct']:.0f}%。",24,INK,True)
-
-    figure('筆電市場定位圖','04 / laptop positioning','laptop_positioning','這是核心成果。橫軸是只看規格、不含品牌的預估價，縱軸是實際售價。綠色帶內代表價格符合規格。左上紅字是貴得超出規格的機型，幾乎都是 HP EliteBook、ZBook 這類商務和工作站產品線；右下藍字是以規格來說很划算的機型。（約 60 秒）','商務／工作站產品線售價遠高於規格；右下是規格划算的候選。')
-
-    figure('手機：奢華版與舊旗艦','05 / phone positioning','phone_positioning','手機也一樣。最上面的是 Vertu、Redmi 簽名版、保時捷設計版，溢價來自材質和品牌，跟硬體無關。右下是 Pixel 2 XL、Poco F1 這類舊旗艦，規格表上的晶片還是旗艦級，但價格已經降很多。資料沒有發表日期，這是限制。（約 55 秒）','奢華聯名版高出規格數倍；舊旗艦以規格而言最划算。')
-
-    hi,lo=premium_text('phone',P,2)
-    figure('同樣規格，誰比較貴？','06 / brand premium','phone_brand_premium',f'控制規格之後看品牌。中位數最高的是 {hi}，最低的是 {lo}。誤差線是 bootstrap 區間，跨過零的不能說有系統性溢價；區間不含零、比較能確定的是 {significant(P)}。（約 45 秒）',f"區間不含 0：{significant(P)}")
-
-    s=p.slide('K-means：不看價格也分出價位','07 / k-means',f"最後用 K-means，只用九個規格，不給價格和品牌，分出 {cl['selected_k']} 群。結果三群的中位價自然分成入門、中階、高階，代表規格本身就形成市場分層。（約 40 秒）")
-    prof=cl['profile']
-    for i,z in enumerate(prof[:3]):
-        big(s,.85+i*3.97,2.0,3.7,f"INR {z['price']:,.0f}",f"S{int(z['segment'])}：{int(z['n'])} 支・5G {z['share_5g']:.0%}\n{z['ram_gb']:.0f}GB RAM／{z['refresh_hz']:.0f}Hz",[BLUE,TEAL,ORANGE][i])
-    p.text(s,1,4.7,11.3,1.7,f"價格未參與分群，但區隔可解釋約 {cl['price_eta_squared']:.0%} 的 log 價格變異。\nsilhouette {cl['silhouette']:.2f}，邊界不算清楚，作為描述工具。",22,INK,True)
-
-    s=p.slide('結論','08 / conclusion','總結三點。第一，規格字串要先解析、名稱要統一。第二，要依產品線切分，誤差才誠實。第三，規格解釋大部分價格，殘差說出市場故事：商務筆電和奢華手機貴在規格之外，舊旗艦最划算。限制是年份、幣別不同，也沒有發表日期。程式和資料都附上，一行指令可重現。謝謝。（約 50 秒）')
-    p.bullets(s,1,2.0,11.4,[('解析與統一，才能比較','8GB → 8；GTX 960<U+039C> → 960M；無快充空白 → 0 W。'),('依產品線切分，誤差才誠實','隨機切分會低估誤差。'),('殘差就是市場定位','商務／奢華機型高於規格；舊旗艦低於規格。')],26,1.4)
-    p.rect(s,1,6.15,11.3,.6,INK,radius=True);p.text(s,1.25,6.27,10.8,.4,'重現：git clone → ./run_all.sh（原始資料已附，可離線重跑）',17,WHITE,True)
-    p.save('期末專題簡報_上台版.pptx','上台版講稿.md','科技產品規格與定價關係預測｜8 分鐘上台講稿','建議時間：講述約 7 分鐘（各頁括號秒數合計約 415 秒），加提問約 8 分鐘。完整版見 簡報講稿.md。')
-    return len(p.prs.slides)
+    return 30
 
 
 def main():
-    r=json.loads((ROOT/'outputs'/'results.json').read_text());sections=report(r);n=slides(r);m=stage(r)
-    meta={'report_sections':sections,'slides':n,'stage_slides':m,'figures':len(list((ROOT/'outputs'/'figures').glob('*.png')))}
+    r=json.loads((ROOT/'outputs'/'results.json').read_text());sections=report(r);n=slides.build(r)
+    meta={'report_sections':sections,'slides':n,'figures':len(list((ROOT/'outputs'/'figures').glob('*.png')))}
     (DEL/'document_manifest.json').write_text(json.dumps(meta,indent=2))
-    print(f'Generated report ({sections} sections), {n} slides, {m} stage slides and speaker notes.')
+    print(f'Generated report ({sections} sections), {n} slides and speaker notes.')
 
 if __name__=='__main__':main()

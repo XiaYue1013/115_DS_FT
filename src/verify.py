@@ -116,12 +116,22 @@ def main():
         med=[np.median(pf.target.astype(float).to_numpy()[lab==s]) for s in range(cl['selected_k'])];assert med==sorted(med)
         cols=seg['pipeline'].named_steps['preprocess'].named_steps['columns'].transformers_[0][2];assert 'brand' not in cols and 'price' not in cols
         ok('Phone K-means: segments reproduce, use specs only (no price/brand), and are ordered by median price')
+    ex=json.loads((ROOT/'outputs'/'extra_results.json').read_text())
+    bk=read('bike_predictions');rf=next(z for z in ex['bike']['metrics'] if z['model']==ex['bike']['selected'])
+    close(root_mean_squared_error(bk.actual.astype(float),bk.predicted.astype(float)),rf['test_rmse'],1e-6)
+    assert len(bk)==ex['bike']['n_test']
+    sh=read('shopper_predictions');kn=next(z for z in ex['shopper']['metrics'] if z['model']=='KNN 分類')
+    close((sh.actual.astype(int)==sh.predicted.astype(int)).mean(),kn['accuracy']);assert len(sh)==ex['shopper']['n_test']
+    ws=read('wholesale_segments');seg=joblib.load(ROOT/'outputs'/'models'/'wholesale_segmenter.joblib')
+    spend=pd.read_csv(ROOT/'data'/'raw'/'wholesale_customers.csv')[['Fresh','Milk','Grocery','Frozen','Detergents_Paper','Delicassen']]
+    assert [seg['relabel'][int(v)] for v in seg['pipeline'].predict(spend)]==ws.segment.astype(int).tolist()
+    ok('Topics 3-5: bike RMSE and shopper accuracy recompute from saved predictions; wholesale segments reproduce')
     figs=list((ROOT/'outputs'/'figures').glob('*.png'));manifest=json.loads((ROOT/'deliverables'/'document_manifest.json').read_text())
-    assert len(figs)==manifest['figures']==18
+    assert len(figs)==manifest['figures']==27
     for p in figs:assert p.stat().st_size>10000 and p.with_suffix('.svg').exists()
-    ok('18 experiment figures exist as PNG and SVG')
+    ok('27 experiment figures exist as PNG and SVG')
     doc=Document(ROOT/'deliverables'/'期末專題報告.docx');assert len([p for p in doc.paragraphs if p.style.name=='Heading 1'])==manifest['report_sections']
-    for name,n in [('期末專題簡報.pptx',manifest['slides']),('期末專題簡報_上台版.pptx',manifest['stage_slides'])]:
+    for name,n in [('期末專題簡報.pptx',manifest['slides'])]:
         prs=Presentation(ROOT/'deliverables'/name);assert len(prs.slides)==n
         for i,s in enumerate(prs.slides,1):
             assert len(s.notes_slide.notes_text_frame.text)>40
@@ -129,8 +139,8 @@ def main():
                 assert shape.left>=0 and shape.top>=0
                 assert shape.left+shape.width<=prs.slide_width+1000,f'{name} slide {i} horizontal overflow'
                 assert shape.top+shape.height<=prs.slide_height+1000,f'{name} slide {i} vertical overflow'
-    ok(f"Word has {manifest['report_sections']} sections; {manifest['slides']}+{manifest['stage_slides']} slides have notes and bounded objects")
-    for name,expected in [('期末專題簡報.pdf',manifest['slides']),('期末專題簡報_上台版.pdf',manifest['stage_slides']),('期末專題報告.pdf',None)]:
+    ok(f"Word has {manifest['report_sections']} sections; {manifest['slides']} slides have notes and bounded objects")
+    for name,expected in [('期末專題簡報.pdf',manifest['slides']),('期末專題報告.pdf',None)]:
         path=ROOT/'deliverables'/name
         if path.exists():
             pdf=PdfReader(path);assert expected is None or len(pdf.pages)==expected

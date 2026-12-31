@@ -21,5 +21,20 @@
     "encoding": "UTF-8 with BOM",
     "currency": "INR",
     "retrieved": "2026-12-10"
+  },
+  {
+    "file": "bike_hour.csv",
+    "url": "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip",
+    "sha256": "e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f"
+  },
+  {
+    "file": "online_shoppers.csv",
+    "url": "https://archive.ics.uci.edu/static/public/468/online+shoppers+purchasing+intention+dataset.zip",
+    "sha256": "b3055ee355f59134d851d32641183cb4a8b45def7124d2f50442a042f358e0d9"
+  },
+  {
+    "file": "wholesale_customers.csv",
+    "url": "https://archive.ics.uci.edu/static/public/292/wholesale+customers.zip",
+    "sha256": "c3d018c643565b85cee733c4a2ac76dd76e080e857cb23f0ccfcc2e15a6c17ef"
   }
 ]

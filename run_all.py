@@ -59,7 +59,7 @@ def package():
     files=[]
     for folder in ['src','data','outputs','deliverables']:
         files.extend(p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts and 'previews' not in p.parts)
-    files.extend(ROOT/name for name in ['README.md','requirements.txt','requirements-lock.txt','run_all.py','readme.pptx','.gitignore'] if (ROOT/name).exists())
+    files.extend(ROOT/name for name in ['README.md','requirements.txt','requirements-lock.txt','run_all.py','run_all.sh','run_all.bat','run_all.ps1','HANDOFF.md','readme.pptx','.gitignore'] if (ROOT/name).exists())
     files=sorted(files);manifest={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     sums=ROOT/'SHA256SUMS.json';sums.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     archive=ROOT/'期末專題完整繳交.zip'
@@ -73,14 +73,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--documents-only',action='store_true');parser.add_argument('--skip-pdf',action='store_true')
     args=parser.parse_args()
-    if not args.documents_only:run(sys.executable,'src/analysis.py')
+    if not args.documents_only:run(sys.executable,'src/analysis.py');run(sys.executable,'src/extra_topics.py')
     (ROOT/'deliverables').mkdir(exist_ok=True)
     run(sys.executable,'src/documents.py');supplements()
     if not args.skip_pdf:
         office=shutil.which('libreoffice') or shutil.which('soffice')
         if office:
             profile=(ROOT/'.cache'/'lo-final-v2').resolve().as_uri()
-            for name in ['期末專題報告.docx','期末專題簡報.pptx','期末專題簡報_上台版.pptx']:
+            for name in ['期末專題報告.docx','期末專題簡報.pptx']:
                 run(office,'-env:UserInstallation='+profile,'--headless','--convert-to','pdf','--outdir',ROOT/'deliverables',ROOT/'deliverables'/name)
         else:print('LibreOffice unavailable; required DOCX/PPTX are complete, PDF skipped.')
     run(sys.executable,'src/verify.py');package()

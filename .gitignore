@@ -66,3 +66,6 @@ Desktop.ini
 
 # 舊版備份（Diabetes／Wine、Ames／Adult）
 /.archive/
+
+# 簡報產生器需要的背景與程式碼截圖
+!/src/assets/*.png
