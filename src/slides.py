@@ -98,7 +98,7 @@ class Deck:
             line=data.add_series(label)
             for u,p in zip((edges[:-1]+edges[1:])/2,share):line.add_data_point(round(float(u),4),round(float(p),2))
         c=s.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS,In(x),In(y),In(w),In(h),data).chart
-        self.style(c,title,True);c.font.size=Pt(9);c.chart_title.text_frame.paragraphs[0].runs[0].font.size=Pt(12)
+        self.style(c,title,True);c.font.size=Pt(11);c.chart_title.text_frame.paragraphs[0].runs[0].font.size=Pt(14)
         for ser,color in zip(c.series,[NAVY,ORANGE]):ser.smooth=False;ser.format.line.color.rgb=RGBColor.from_string(color)
         c.category_axis.minimum_scale=float(lo);c.category_axis.maximum_scale=float(hi)
         c.category_axis.has_major_gridlines=False;c.value_axis.has_major_gridlines=False;c.value_axis.visible=False
@@ -138,15 +138,15 @@ def build(r):
         d.shot(s,code,3.6,11.9 if code!='wholesale' else 11.4)
     def relation(title,corr,scaling,finding,note,values,pair,log=False):
         s=d.slide(title,note);top=list(corr.items())[:5]
-        d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,6.6,4.6,[name(k) for k,_ in top],[('相關係數',[v for _,v in top])],'與預測目標的相關係數')
-        d.text(s,7.5,1.45,5,.4,'特徵縮放（StandardScaler）',16,NAVY,True)
-        d.table(s,7.5,1.9,5.1,[['特徵','原平均','原標準差']]+[[name(c),f'{m:,.1f}',f'{sd:,.1f}'] for c,m,sd in scaling],11,.34,widths=[2.1,1.5,1.5])
+        d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.4,1.45,5.8,4.6,[name(k) for k,_ in top],[('相關係數',[v for _,v in top])],'與預測目標的相關係數')
+        d.text(s,6.5,1.4,5,.4,'特徵縮放（StandardScaler）',16,NAVY,True)
+        d.table(s,6.5,1.85,6.4,[['特徵','原平均','原標準差']]+[[name(c),f'{m:,.1f}',f'{sd:,.1f}'] for c,m,sd in scaling],11,.34,widths=[2.6,1.9,1.9])
         raw=[(name(k),values[k].to_numpy(float)) for k in pair]
         hi=max(np.nanpercentile(v,98) for _,v in raw)
-        d.density(s,7.45,3.75,2.6,2.4,raw,0,hi,'縮放前')
+        d.density(s,6.35,3.6,3.35,2.75,raw,0,hi,'縮放前')
         z=[(n,np.log1p(v) if log else v) for n,v in raw]
-        d.density(s,10.1,3.75,2.6,2.4,[(n,(v-np.nanmean(v))/np.nanstd(v)) for n,v in z],-3,3,'取 log 後縮放' if log else '縮放後')
-        d.text(s,.7,6.2,11.3,.7,finding,16)
+        d.density(s,9.7,3.6,3.35,2.75,[(n,(v-np.nanmean(v))/np.nanstd(v)) for n,v in z],-3,3,'取 log 後縮放' if log else '縮放後')
+        d.text(s,.7,6.35,11.3,.5,finding,16)
     def scaled(topic,cols):
         t=read(f'{topic}_scaling').set_index('feature');return [[c,t.before_mean[c],t.before_sd[c]] for c in cols]
     def mean_row(part):return next(z for z in part['metrics'] if z['model']=='Mean baseline')
@@ -207,11 +207,12 @@ def build(r):
       f"移除重複 {a['duplicates']} 筆。\n類別欄位做 one-hot。\n成交只占 {a['buy_rate']:.1%}，用分層抽樣。",'shopper','第四個主題是預測訪客會不會買。會買的人只有一成五左右，資料不平衡。')
     relation(f"網購：縮放後 KNN 的 F1 從 {sh['ablation'][1]['f1']:.2f} 升到 {sh['ablation'][0]['f1']:.2f}",sh['correlations'],[[c,mn,sd] for c,mn,sd,*_ in sh['scaling'] if c in ['ProductRelated','ProductRelated_Duration','PageValues']],f"不縮放時 KNN 的 F1 只有 {sh['ablation'][1]['f1']:.2f}，縮放後 {sh['ablation'][0]['f1']:.2f}。",'這個主題很能看出縮放的重要，KNN 是算距離的，不縮放效果差很多。',source('online_shoppers.csv').drop_duplicates(),['ProductRelated','ProductRelated_Duration'])
     base=m['多數類基準']
-    s=d.slide('網購：KNN 抓得到買家，但輸 Logistic',f"如果全部猜不買，正確率也有百分之 {base['accuracy']*100:.0f}，但一個買家都抓不到，F1 是 0。KNN 說會買的時候多半是對的，但是漏掉很多買家，Logistic 迴歸整體比較好。")
-    d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,7.4,4.6,['Precision','Recall','F1'],[('KNN',[knn[k] for k in ['precision','recall','f1']]),('Logistic 迴歸',[lr[k] for k in ['precision','recall','f1']]),('全部猜不買',[base[k] for k in ['precision','recall','f1']])],'測試資料表現')
+    s=d.slide('網購：KNN 漏掉多數買家，輸給 Logistic',f"如果全部猜不買，正確率也有百分之 {base['accuracy']*100:.0f}，但一個買家都抓不到，F1 是 0。KNN 說會買的時候多半是對的，但是漏掉很多買家，Logistic 迴歸整體比較好。")
+    d.chart(s,XL_CHART_TYPE.COLUMN_CLUSTERED,.6,1.45,7.4,4.6,['Precision','Recall','F1'],[('KNN',[knn[k] for k in ['precision','recall','f1']]),('Logistic 迴歸',[lr[k] for k in ['precision','recall','f1']])],'測試資料表現')
     pr=read('shopper_predictions');cm=pd.crosstab(pr.actual,pr.predicted)
     d.text(s,8.3,1.55,4.4,.4,'KNN 混淆矩陣',16,NAVY,True)
     d.table(s,8.3,2.05,4.4,[['','預測沒買','預測有買'],['實際沒買',cm.loc[0,0],cm.loc[0,1]],['實際有買',cm.loc[1,0],cm.loc[1,1]]],14,.55)
+    d.text(s,8.3,4.1,4.4,1.2,f"比較基準：全部猜「沒買」\n正確率有 {base['accuracy']:.0%}，但 F1 是 {base['f1']:.0f}。",15,GRAY)
     d.text(s,.7,6.2,11.5,.7,f"拿掉 PageValues 後 F1 降到 {nopv['f1']:.2f}，模型很依賴這個欄位。",16)
 
     # 5 wholesale
